@@ -1,0 +1,13 @@
+{
+  "name": "orca-wecom",
+  "version": "0.6.41",
+  "private": true,
+  "scripts": {
+    "check": "orca plugin check .",
+    "test": "orca plugin test .",
+    "test:loopback": "node acceptance/loopback.mjs"
+  },
+  "devDependencies": {
+    "ws": "8.23.3"
+  }
+}

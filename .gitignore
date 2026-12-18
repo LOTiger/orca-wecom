@@ -1,0 +1,17 @@
+.orca/
+node_modules/
+.DS_Store
+.env*
+*.log
+*.zip
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite*
+*.db
+*.local.*
+initial-address.txt
+directory.json
+secrets/
+coverage/

@@ -1,0 +1,39 @@
+{
+  "manifestVersion": 2,
+  "id": "orca-wecom",
+  "name": "企业微信",
+  "version": "0.6.41",
+  "description": "连接多个企业微信机器人，分别转入对应的 Orca 智能体会话",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "orca-wecom",
+        "title": "企业微信",
+        "icon": "blocks",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "connection",
+        "text": "企微连接中",
+        "icon": "bot"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "secrets:own"
+    }
+  ]
+}
