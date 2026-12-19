@@ -15,3 +15,16 @@ initial-address.txt
 directory.json
 secrets/
 coverage/
+private/
+data/
+*.crt
+*.cer
+*.der
+*.csr
+*.p7b
+*.db-*
+client-address.txt
+verifier.json
+daily-rosters.json
+roster-input.json
+server.env

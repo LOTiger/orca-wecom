@@ -1,0 +1,14 @@
+[
+  {
+    "jobId": "demo-job",
+    "botId": "demo-orca-bot",
+    "sessionId": "demo-group-session",
+    "wecomBotId": "demo-wecom-bot",
+    "chatId": "demo-group",
+    "host": "助手甲",
+    "members": [
+      {"name":"助手乙","topic":"汇报本轮进度"},
+      {"name":"助手丙","topic":"说明下一步计划"}
+    ]
+  }
+]
