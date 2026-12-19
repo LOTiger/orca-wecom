@@ -95,5 +95,5 @@ export function closureSummary(d,comments=[]){
     if(fixed)return topic+'已'+change+'，具体发版时间待确认'
     if(pending)break
   }
-  return topic+'的处理结果暂未说明'
+  return topic+'关闭原因/解决结果未记录'
 }

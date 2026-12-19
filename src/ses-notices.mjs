@@ -11,7 +11,9 @@ const capacity=128
 const retention=90*86400000
 // Global for this plugin installation. Neither unpairing nor a new issue resets consent.
 const trialKey='ses-owner-progress-trial-v1'
-const progressText=issue=>'项目 工单 #'+issue+' 已开始处理。'
+const progressText=issue=>'Open SES 工单 #'+issue+' 已开始处理。'
+const issueUrl=issue=>'https://cnb.cool/'+repo+'/-/issues/'+issue
+const closedText=(issue,summary)=>'Open SES 工单 [#'+issue+']('+issueUrl(issue)+') 已关单，'+summary+'。'
 
 // One serial writer per pairing, including across reconnects.
 export function sesNotices(secrets,config,source){
@@ -43,7 +45,7 @@ export function sesNotices(secrets,config,source){
   }
   function start(bot,send,ownerHome){
     stop()
-    if(!config.user || bot.id!==config.botId || bot.name!=='issue-bot助手')return
+    if(!config.user || bot.id!==config.botId || bot.name!=='open-ses助手')return
     const current=active={send,ownerHome,since:Date.now()}
     try{
       const cancel=source.subscribe(envelope=>serial(()=>consume(current,envelope)).catch(()=>false),()=>serial(async()=>{
@@ -174,8 +176,8 @@ export function sesNotices(secrets,config,source){
       const progress=e.status==='status/in-progress'
       if(finished){
         if((e.closedAt??e.revision)>=(row.completionSince??current.since)){
-          const summary=row.group&&valid(e.summary)?'，'+e.summary:''
-          content='项目 工单 #'+e.issue+' 已关单'+summary+'。'
+          const summary=valid(e.summary)?e.summary:'该问题关闭原因/解决结果未记录'
+          content=closedText(e.issue,summary)
         }
       }else if(!row.observed)row.baseline=e.at
       else if(progress && !row.progress && !row.sent){
@@ -185,7 +187,7 @@ export function sesNotices(secrets,config,source){
       Object.assign(row,{progress,observed:e.at,revision:e.revision})
     }else if(release && row.baseline && e.at>row.baseline && e.environment==='production' &&
       e.result==='success' && valid(e.releaseId) && e.linkedIssue===e.issue){
-      content='项目 工单 #'+e.issue+' 已正式上线。'
+      content='Open SES 工单 #'+e.issue+' 已正式上线。'
     }else return false
     const target=row?.user
     const group=row?.group
