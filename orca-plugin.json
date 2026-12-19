@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "orca-wecom",
   "name": "企业微信",
-  "version": "0.6.43",
+  "version": "0.6.44",
   "description": "连接多个企业微信机器人，分别转入对应的 Orca 智能体会话",
   "engines": {
     "orca": ">=1.4.248"

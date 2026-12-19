@@ -13,7 +13,7 @@ const retention=90*86400000
 const trialKey='ses-owner-progress-trial-v1'
 const progressText=issue=>'Open SES 工单 #'+issue+' 已开始处理。'
 const issueUrl=issue=>'https://cnb.cool/'+repo+'/-/issues/'+issue
-const closedText=(issue,summary)=>'Open SES 工单 [#'+issue+']('+issueUrl(issue)+') 已关单，'+summary+'。'
+const closedText=(name,issue,summary)=>name+'，你提交的 Open SES 工单 [#'+issue+']('+issueUrl(issue)+') 已关单，'+summary+'。'
 
 // One serial writer per pairing, including across reconnects.
 export function sesNotices(secrets,config,source){
@@ -86,7 +86,7 @@ export function sesNotices(secrets,config,source){
     if(trial && (chattype!=='single' || user!==config.user ||
       msgtype!=='text' || quote || text?.content!=='【测试】提单并试发一次开发中通知' ||
       typeof active.ownerHome!=='function'))return
-    const origin={user,at,message:hash(msgid)}
+    const origin={user, name:valid(from?.name)?from.name:valid(from?.nickname)?from.nickname:'反馈人待确认', at,message:hash(msgid)}
     if(byStatus&&chattype==='group')origin.group={session,chatid}
     pending.set(id,origin)
     const current=active
@@ -167,7 +167,7 @@ export function sesNotices(secrets,config,source){
     if(e.kind==='issue.created'){
       if(row || !origin || Date.now()-origin.at>requestWindow ||
         Object.values(rows).some(r=>r.message===origin.message || r.receipt===e.receipt))return false
-      rows[e.issue]={created:e.at,user:origin.user,message:origin.message,receipt:e.receipt}
+      rows[e.issue]={created:e.at,user:origin.user,name:origin.name,message:origin.message,receipt:e.receipt}
       if(byStatus)Object.assign(rows[e.issue],{group:origin.group,completionSince:0,baseline:e.at,observed:e.at,progress:e.initial==='status/in-progress'})
     }else if(!row?.user || e.at<row.created)return false
     else if(e.kind==='issue.snapshot'){
@@ -176,8 +176,8 @@ export function sesNotices(secrets,config,source){
       const progress=e.status==='status/in-progress'
       if(finished){
         if((e.closedAt??e.revision)>=(row.completionSince??current.since)){
-          const summary=valid(e.summary)?e.summary:'该问题关闭原因/解决结果未记录'
-          content=closedText(e.issue,summary)
+          const summary=valid(e.summary)?e.summary:'该工单已完成关闭流程'
+          content=closedText(row.name||'反馈人待确认',e.issue,summary)
         }
       }else if(!row.observed)row.baseline=e.at
       else if(progress && !row.progress && !row.sent){

@@ -1,6 +1,6 @@
 {
   "name": "orca-wecom",
-  "version": "0.6.43",
+  "version": "0.6.44",
   "private": true,
   "scripts": {
     "verify": "npm run check && npm test && npm run test:loopback && npm --prefix relay test",

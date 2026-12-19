@@ -2,7 +2,7 @@ import {execFile} from 'node:child_process'
 import {clean} from './context.mjs'
 import {promisify} from 'node:util'
 
-export const repo=process.env.ORCA_WECOM_CNB_REPO||'example/project'
+export const repo='xiaoe-tech/ses-group/open-ses'
 const execute=promisify(execFile)
 const open=new Set(['status/backlog','status/todo','status/in-progress','status/blocked'])
 const closed=new Map([['status/done','completed'],['status/cancelled','not_planned']])
@@ -95,5 +95,5 @@ export function closureSummary(d,comments=[]){
     if(fixed)return topic+'已'+change+'，具体发版时间待确认'
     if(pending)break
   }
-  return topic+'关闭原因/解决结果未记录'
+  return topic+'已完成关闭流程'
 }
