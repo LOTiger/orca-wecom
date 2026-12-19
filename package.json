@@ -3,6 +3,7 @@
   "version": "0.6.41",
   "private": true,
   "scripts": {
+    "verify": "npm run check && npm test && npm run test:loopback && npm --prefix relay test",
     "check": "orca plugin check .",
     "test": "orca plugin test .",
     "test:loopback": "node acceptance/loopback.mjs"
