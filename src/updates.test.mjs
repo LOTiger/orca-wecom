@@ -15,7 +15,7 @@ test('校验发布签名和中转密钥，拒绝篡改与越界路径',()=>{
   function pack(extra={}){
     const iv=randomBytes(12)
     const cipher=createCipheriv('aes-256-gcm',createHash('sha256').update('orca-wecom-release:'+key).digest(),iv)
-    const files={'orca-plugin.json':JSON.stringify({id:'orca-wecom',main:'src/worker.mjs',version:'1.2.3'}),'src/worker.mjs':'worker','src/panel.tsx':'panel',...extra}
+    const files={'orca-plugin.json':JSON.stringify({id:'lotiger-wecom',main:'src/worker.mjs',version:'1.2.3'}),'src/worker.mjs':'worker','src/panel.tsx':'panel',...extra}
     const data=Buffer.concat([iv,cipher.update(gzipSync(JSON.stringify(files))),cipher.final(),cipher.getAuthTag()])
     return Buffer.concat([sign(null,data,privateKey),data])
   }
@@ -34,7 +34,7 @@ test('固定目录更新失败恢复，成功保留来源，拒绝修改非托�
   const {join}=await import('node:path')
   const root=await mkdtemp(join(tmpdir(),'wecom-test-'))
   t.after(()=>rm(root,{recursive:true,force:true}))
-  const files=version=>({'orca-plugin.json':JSON.stringify({id:'orca-wecom',version})})
+  const files=version=>({'orca-plugin.json':JSON.stringify({id:'lotiger-wecom',version})})
   const dir=await stage(files('1.0.0'),'1.0.0',root)
   const next={files:files('1.0.1'),version:'1.0.1'}
   const current=async()=>JSON.parse(await readFile(join(dir,'orca-plugin.json'))).version
@@ -51,7 +51,7 @@ test('文件切换时收到消息，保留旧版本和全部连接',async t=>{
   const {mkdtemp,readFile,rm,readdir}=await import('node:fs/promises')
   const root=await mkdtemp('/tmp/wecom-update-')
   t.after(()=>rm(root,{recursive:true,force:true}))
-  const files=version=>({'orca-plugin.json':JSON.stringify({id:'orca-wecom',version})})
+  const files=version=>({'orca-plugin.json':JSON.stringify({id:'lotiger-wecom',version})})
   const dir=await stage(files('1.0.0'),'1.0.0',root)
   let busy=false
   const active=new Map([['a',{idle:()=>true,stop:assert.fail}],['b',{idle:()=>!busy,stop:assert.fail}]])

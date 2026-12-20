@@ -28,7 +28,7 @@ export function unpack(bytes,key,publicKey=pub){
     if(!/^(orca-plugin\.json|src\/[a-z0-9-]+\.(mjs|tsx))$/.test(file)||typeof text!=='string')throw Error('files')
   }
   const manifest=JSON.parse(files['orca-plugin.json'])
-  if(manifest.id!=='orca-wecom'||manifest.main!=='src/worker.mjs'||!files[manifest.main]||!files['src/panel.tsx'])throw Error('identity')
+  if(manifest.id!=='lotiger-wecom'||manifest.main!=='src/worker.mjs'||!files[manifest.main]||!files['src/panel.tsx'])throw Error('identity')
   return {files,version:manifest.version}
 }
 async function download(address){
@@ -59,7 +59,7 @@ export async function replace(dir,version,next,install,ready){
     (await readFile(join(dir,'managed.txt'),'utf8'))!==marker||
     (await readdir(dir)).some(x=>!['src','managed.txt','orca-plugin.json','.DS_Store'].includes(x)))throw Error('source')
   const manifest=JSON.parse(await readFile(join(dir,'orca-plugin.json'),'utf8'))
-  if(manifest.id!=='orca-wecom'||manifest.version!==version||!newer(next.version,version))throw Error('source')
+  if(manifest.id!=='lotiger-wecom'||manifest.version!==version||!newer(next.version,version))throw Error('source')
   const temp=await stage(next.files,next.version,dirname(dir))
   const backup=temp+'.previous'
   if(!await ready()){await rm(temp,{recursive:true,force:true});throw Error('busy')}
@@ -109,7 +109,7 @@ export async function updater(orca,address,active,{fetchRelease=download,invoke=
           continue
         }
         const list=JSON.parse((await invoke('list')).stdout).result.plugins
-        const source=list.find(x=>x.pluginKey==='local.orca-wecom'&&x.version===version)?.source
+        const source=list.find(x=>x.pluginKey==='local.lotiger-wecom'&&x.version===version)?.source
         if(source?.kind!=='local-path')throw Error('source')
         if(current!==await address()||!allowed())return
         if(!idle())continue
@@ -119,7 +119,7 @@ export async function updater(orca,address,active,{fetchRelease=download,invoke=
             resume=pauseForUpdate(active)
             started=true
             show('正在安装 '+next.version)
-            return invoke('update','local.orca-wecom')
+            return invoke('update','local.lotiger-wecom')
           },()=>allowed()&&idle())
           return
         }catch(e){
