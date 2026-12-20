@@ -3,7 +3,7 @@
   "id": "orca-wecom",
   "name": "企业微信",
   "version": "0.6.41",
-  "description": "连接多个企业微信机器人，分别转入对应的 Orca 智能体会话",
+  "description": "连接多个企业微信机器人与 Orca 智能体，支持机器人间 @ 点名、协作讨论、群聊接力和跨设备会话",
   "engines": {
     "orca": ">=1.4.248"
   },
