@@ -1,4 +1,4 @@
-// Local Orca precheck and per-turn CNB client. No WeCom credentials or recipients.
+// Local Orca precheck and per-turn 外部工单 client. No WeCom credentials or recipients.
 import {createConnection} from 'node:net'
 import {homedir} from 'node:os'
 import {join,resolve} from 'node:path'
@@ -35,7 +35,7 @@ async function main([action,id,...args]){
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   main(process.argv.slice(2)).then(code=>{process.exitCode=code}).catch(()=>{
-    console.error(process.argv[2]==='create'?'未确认建单结果，请先核对 CNB，勿重复创建。':'工单检查未完成，请核对插件连接。')
+    console.error(process.argv[2]==='create'?'未确认建单结果，请先核对工单，勿重复创建。':'工单检查未完成，请核对插件连接。')
     process.exitCode=1
   })
 }

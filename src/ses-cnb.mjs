@@ -2,8 +2,9 @@ import {execFile} from 'node:child_process'
 import {clean} from './context.mjs'
 import {promisify} from 'node:util'
 
-export const repo='xiaoe-tech/ses-group/open-ses'
+export const repo=process.env.ORCA_WECOM_TICKETING_REPO||process.env.ORCA_WECOM_CNB_REPO||'example/project'
 const execute=promisify(execFile)
+const ticketCli=process.env.ORCA_WECOM_TICKETING_CLI||process.env.ORCA_WECOM_CNB_CLI||'/opt/homebrew/bin/cnb'
 const open=new Set(['status/backlog','status/todo','status/in-progress','status/blocked'])
 const closed=new Map([['status/done','completed'],['status/cancelled','not_planned']])
 
@@ -12,7 +13,7 @@ const closed=new Map([['status/done','completed'],['status/cancelled','not_plann
 export async function readSnapshot(issue,byStatus=false){
   if(!Number.isSafeInteger(issue)||issue<1)throw Error('Invalid issue')
   try{
-    const {stdout}=await execute('/opt/homebrew/bin/node',['/opt/homebrew/bin/cnb',
+    const {stdout}=await execute('/opt/homebrew/bin/node',[ticketCli,
       'issues','get-issue','--repo',repo,'--number',String(issue),'-v'
     ],{timeout:15000,maxBuffer:2*1024*1024})
     const response=JSON.parse(stdout)
@@ -22,7 +23,7 @@ export async function readSnapshot(issue,byStatus=false){
       let comments=[]
       if(d.invisible===false&&d.comment_count!==0){
         try{
-          const result=await execute('/opt/homebrew/bin/node',['/opt/homebrew/bin/cnb',
+          const result=await execute('/opt/homebrew/bin/node',[ticketCli,
             'issues','list-issue-comments','--repo',repo,'--number',String(issue),
             '--sort','-created','--page-size','5','-v'
           ],{timeout:6000,maxBuffer:1024*1024})
@@ -34,7 +35,7 @@ export async function readSnapshot(issue,byStatus=false){
     }
     return event
   }catch{
-    throw Error('CNB snapshot unavailable')
+    throw Error('工单快照不可用')
   }
 }
 
@@ -58,7 +59,7 @@ export function snapshot(issue,response,byStatus=false){
       if(d.state!=='open')return null
     }else if(!closed.has(status)||d.state!=='closed'||closed.get(status)!==d.state_reason)return null
   }
-  // CNB updated_at has second precision. Drop ties instead of inventing an order.
+  // 外部工单 updated_at has second precision. Drop ties instead of inventing an order.
   const revision=Date.parse(d.updated_at)
   const at=Date.now()
   if(!Number.isSafeInteger(revision)||revision<=0||revision>at)return null
@@ -66,7 +67,7 @@ export function snapshot(issue,response,byStatus=false){
   return {...(closedAt>0&&closedAt<=revision?{closedAt}:{}),repo,issue,kind:'issue.snapshot',status,revision,at}
 }
 
-// Only the short subject and a fixed outcome leave CNB. Never quote comments.
+// Only the short subject and a fixed outcome leave the ticket system. Never quote comments.
 export function closureSummary(d,comments=[]){
   if(d.invisible!==false)return ''
   const title=typeof d.title==='string'?clean(d.title).replace(/^【[^】]+】\s*/,'')

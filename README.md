@@ -31,11 +31,11 @@
 - 插件 ID 为 `orca-wecom`。安装后需要重新配对。请避免多个实例同时连接同一个机器人。
 - 成员可在面板手动命名。`src/directory.mjs` 默认不查询外部通讯录。
 - 跨设备协作需要另行部署兼容的中转服务，并在面板配置连接地址。连接密钥由部署者自行生成。仓库不含签名发布服务或更新公钥，内置签名更新停用。
-- CNB 工单集成默认关闭。仅在明确授权后，为 Orca 进程配置 `ORCA_WECOM_CNB_REPO` 并使用名为 `issue-bot助手` 的智能体。该功能依赖本机已登录的 CNB CLI 和 Homebrew 路径下的 Node.js。工单状态可能回传到发起会话。
+- 外部工单集成默认关闭。仅在明确授权后，为 Orca 进程配置 `ORCA_WECOM_TICKETING_REPO` 并使用名为 `工单助手` 的智能体。该功能依赖本机已登录的 工单 CLI 和 Homebrew 路径下的 Node.js。工单状态可能回传到发起会话。
 
 ## 开发与验证
 
-使用支持 WebSocket 和 Zstandard 的 Node.js 24+ 和 Orca CLI。以下命令在仓库根目录运行。测试使用模拟消息，回环验收只连接本机。请保持 `SES_READONLY_SAMPLES` 和 `ORCA_WECOM_CNB_REPO` 未设置。
+使用支持 WebSocket 和 Zstandard 的 Node.js 24+ 和 Orca CLI。以下命令在仓库根目录运行。测试使用模拟消息，回环验收只连接本机。请保持 `SES_READONLY_SAMPLES` 和 `ORCA_WECOM_TICKETING_REPO` 未设置。
 
 ```sh
 npm ci --ignore-scripts

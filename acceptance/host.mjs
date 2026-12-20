@@ -21,7 +21,7 @@ process.on('message',async msg=>{
   }
   const {port,scope,cnb,release,nonce}=msg
   assert.ok(Number.isInteger(port)&&port>0&&port<=65535)
-  const bot={id:scope.botId,name:'issue-bot助手'}
+  const bot={id:scope.botId,name:'工单助手'}
   const account={botId:bot.id,bot:bot.name,user:'test-owner',id:scope.wecom,
     deliveryId:scope.pairing,deliverySince:1,secret:nonce}
   store.set('connection',JSON.stringify({version:2,accounts:[account]}))

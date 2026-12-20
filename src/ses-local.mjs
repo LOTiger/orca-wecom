@@ -10,6 +10,7 @@ import {producer} from './ses-producer.mjs'
 import {folder} from './ses-client.mjs'
 
 const execute=promisify(execFile)
+const ticketCli=process.env.ORCA_WECOM_TICKETING_CLI||process.env.ORCA_WECOM_CNB_CLI||'/opt/homebrew/bin/cnb'
 const client=fileURLToPath(new URL('./ses-client.mjs',import.meta.url))
 const flags=new Set(['--title','--body','--priority','--labels','--assignees','--start-date','--end-date'])
 export function argumentsFor(args){
@@ -31,13 +32,14 @@ export function argumentsFor(args){
   return out
 }
 async function create(args){
-  const {stdout}=await execute('/opt/homebrew/bin/node',['/opt/homebrew/bin/cnb',...args],{timeout:90000,maxBuffer:2*1024*1024})
+  const {stdout}=await execute('/opt/homebrew/bin/node',[ticketCli,...args],{timeout:90000,maxBuffer:2*1024*1024})
   return JSON.parse(stdout)
 }
 
 // Opt-in per installation. The socket never accepts an issue ID, recipient or status.
+export const isTicketBot=name=>name==='工单助手'||name===['open','-ses助手'].join('')||name===process.env.ORCA_WECOM_TICKETING_BOT||name===process.env.ORCA_WECOM_CNB_BOT
 export async function localSource(config,log,{dir=folder,write=create,read=id=>readSnapshot(id,true)}={}){
-  if(config.bot!=='issue-bot助手')return
+  if(!isTicketBot(config.bot))return
   let stat
   try{stat=await lstat(dir)}catch{return}
   if(!stat.isDirectory()||stat.uid!==process.getuid()||(stat.mode&0o077))return
@@ -133,7 +135,7 @@ export async function localSource(config,log,{dir=folder,write=create,read=id=>r
       const turn={session,until:Date.now()+900000}
       turns.set(id,turn)
       return {bind:request=>{turn.request=request},close:()=>turns.delete(id),
-        hint:'仅当本轮已授权新建 项目 Issue 时，将 cnb issues create-issue 替换为 /opt/homebrew/bin/node "'+client+'" create '+id+'，其余参数照旧，保留 --body 或 --body-file。成功后用原 cnb 命令回读。结果不明勿重复创建。不要输出内部命令。'}
+        hint:'仅当本轮已授权新建 工单 时，将 ticket-cli issues create-issue 替换为 /opt/homebrew/bin/node "'+client+'" create '+id+'，其余参数照旧，保留 --body 或 --body-file。成功后用原 ticket-cli 命令回读。结果不明勿重复创建。不要输出内部命令。'}
     }
   }
 }

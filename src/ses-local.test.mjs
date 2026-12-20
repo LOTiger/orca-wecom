@@ -16,7 +16,7 @@ test('新建入口限制仓库和操作，禁用替换请求体或传入本机�
 test('真实本地套接字，模拟建单，分离群提单人，关单优先于遗留标签，升级不补发，完成只通知一次',async t=>{
   const dir=await mkdtemp('/tmp/ses-orca-')
   t.after(()=>rm(dir,{recursive:true,force:true}))
-  const bot={id:'bot',name:'issue-bot助手'}
+  const bot={id:'bot',name:'工单助手'}
   const config={bot:bot.name,botId:bot.id,id:'wx',deliveryId:'d',user:'owner'}
   const sent=[],secrets=new Map()
   let writes=0,rev=10
@@ -76,9 +76,9 @@ test('真实本地套接字，模拟建单，分离群提单人，关单优先�
   await check()
   assert.equal((await check()).tracked,0)
   assert.equal(sent.length,4)
-  assert.deepEqual(sent.filter(([id])=>id==='user1'),[['user1','项目 工单 #1 已开始处理。']])
-  assert.deepEqual(sent.filter(([id])=>id==='room').sort(),[['room','项目 工单 #1 已关单。'],['room','项目 工单 #3 已关单。']])
-  assert.deepEqual(sent.filter(([id])=>id==='user2'),[['user2','项目 工单 #2 已关单。']])
+  assert.deepEqual(sent.filter(([id])=>id==='user1'),[['user1','示例工单 #1 已开始处理。']])
+  assert.deepEqual(sent.filter(([id])=>id==='room').sort(),[['room','反馈人待确认，你提交的示例工单 [#1](https://example.invalid/issues/example/project/-/issues/1) 已关单，该工单已完成关闭流程。'],['room','反馈人待确认，你提交的示例工单 [#3](https://example.invalid/issues/example/project/-/issues/3) 已关单，该工单已完成关闭流程。']])
+  assert.deepEqual(sent.filter(([id])=>id==='user2'),[['user2','反馈人待确认，你提交的示例工单 [#2](https://example.invalid/issues/example/project/-/issues/2) 已关单，该工单已完成关闭流程。']])
 })
 
 test('仅明确拒绝私聊才转原群，超时、旧记录、会话改绑与断线均不转群',async()=>{
@@ -131,13 +131,13 @@ test('私聊被拒后原群只显示安全姓名或进度，不泄漏路由标�
       if(name===null)throw Error('offline')
       return name
     })
-    const text='项目 工单 #3771 已处理完成。'
+    const text='示例工单 #3771 已处理完成。'
     await send(id,text,{session:'s',chatid:'room'},()=>true)
     assert.deepEqual(messages,[(name==='成员甲'?'成员甲，你提交的 ':'')+text])
   }
 })
 
-test('CNB 已关闭时以关单为准，开放评审中不会误发',()=>{
+test('外部工单已关闭时以关单为准，开放评审中不会误发',()=>{
   const parse=(state,labels,state_reason)=>snapshot(3834,{status:200,data:{
     number:'3834',state,state_reason,labels:labels.map(name=>({name})),updated_at:new Date().toISOString()
   }},true)?.status

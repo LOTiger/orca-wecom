@@ -4,7 +4,7 @@ import {EventEmitter} from 'node:events'
 import {manage,deactivate} from './worker.mjs'
 
 test('保留原配对、双机器人独立配对、会话隔离、重启恢复和单独断开',async t=>{
-  const bots=[{id:'a',name:'助手甲'},{id:'b',name:'issue-bot助手'}]
+  const bots=[{id:'a',name:'助手甲'},{id:'b',name:'工单助手'}]
   const original={botId:'a',bot:'助手甲',id:'one',secret:'hidden',deliveryId:'old',deliverySince:1,user:'owner'}
   const handlers={}, clients=new Map()
   const orca={secrets:new Map([['connection',JSON.stringify(original)]]),storage:new Map([['recent',['old-id']]]),
@@ -29,7 +29,7 @@ test('保留原配对、双机器人独立配对、会话隔离、重启恢复�
   const first=clients.get('one')
   assert.ok(first.isConnected)
   assert.deepEqual(orca.storage.get('recent-old'),['old-id'])
-  assert.deepEqual(await handlers.bots(),[{value:'b',label:'issue-bot助手'}])
+  assert.deepEqual(await handlers.bots(),[{value:'b',label:'工单助手'}])
   assert.match(await handlers.connect({bot:'b',id:'one',secret:'hidden'}),/已绑定/)
   const add=()=>handlers.connect({bot:'b',id:'two',secret:'hidden'})
   const [rows,repeated]=await Promise.all([add(),add()])

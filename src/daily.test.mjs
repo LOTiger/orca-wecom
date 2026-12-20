@@ -10,10 +10,10 @@ import {join} from 'node:path'
 
 const opening=`📣 项目日会｜请两位分别汇报今天的变化和阻塞，缺少依据的写“待确认”。
 @助手B 请汇报新增需求、对应方案和历史方案完成情况，附上群内可评审的链接或摘要。
-同时请 issue-bot助手 补充研发和交付进度。
-> @issue-bot助手 请逐项说明已提交方案的研发阶段、延期风险和预计上线日期，并说明项目整体进度。
+同时请 工单助手 补充研发和交付进度。
+> @工单助手 请逐项说明已提交方案的研发阶段、延期风险和预计上线日期，并说明项目整体进度。
 两位独立回复即可，由助手甲汇总四行日报。`
-const peers=['助手B','issue-bot助手']
+const peers=['助手B','工单助手']
 const flush=()=>new Promise(r=>setImmediate(r))
 async function setup(t,online=peers){
   const config={id:'wx',botId:'B',deliveryId:'pair',user:'owner',deliverySince:1}
@@ -62,7 +62,7 @@ async function setup(t,online=peers){
 test('今日原文引用不是邀请，普通引用及引用内的隐式点名均不联动',()=>{
   assert.deepEqual(mentions(opening,[peers[1]]),[])
   assert.deepEqual(mentions('> @助手B 请发言',peers),[])
-  assert.equal(agenda({question:'汇总\n> 同时请 issue-bot助手 补充',peer:'助手B'},peers,'助手甲'),undefined)
+  assert.equal(agenda({question:'汇总\n> 同时请 工单助手 补充',peer:'助手B'},peers,'助手甲'),undefined)
 })
 for(const online of [peers,[peers[0]],[peers[1]],[]]){
   test('独立邀请及四行收尾 '+online.length+' '+online.join(','),async t=>{

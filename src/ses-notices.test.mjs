@@ -7,7 +7,7 @@ import {sesNotices} from './ses-notices.mjs'
 import {manage,deactivate,ask} from './worker.mjs'
 import {route} from './conversations.mjs'
 
-const bot={id:'ses',name:'issue-bot助手'}
+const bot={id:'ses',name:'工单助手'}
 const config={botId:bot.id,bot:bot.name,id:'wx',deliveryId:'pair',user:'owner',deliverySince:1}
 const body={aibotid:'wx',chattype:'group',chatid:'room',msgid:'msg',from:{userid:'alice'},
   msgtype:'text',text:{content:'反馈人 bob，处理人 tom，已创建 #42'},quote:{text:{content:'来自 carol'}}}
@@ -67,7 +67,7 @@ test('重启、旧快照、并发重放与发送失败均不重发',async()=>{
   await x.emit(snap(4,'blocked'))
   await x.emit(snap(5))
   await Promise.all([x.emit(release),x.emit(release)])
-  assert.deepEqual(x.sent,['alice',['alice','项目 工单 #42 已正式上线。']])
+  assert.deepEqual(x.sent,['alice',['alice','示例工单 #42 已正式上线。']])
   assert.doesNotMatch([...x.secrets.values()].join(),/alice|bob|room|carol|req/)
   await next.clear()
   assert.equal(x.secrets.size,0)
@@ -108,7 +108,7 @@ test('模拟企微群聊 → Orca 请求 → 验签回执 → 只私发原提问
     await new Promise(resolve=>setTimeout(resolve,5))
     assert.ok(await emit(event))
   }
-  assert.deepEqual(x.sent,[['alice','项目 工单 #42 已开始处理。'],['alice','项目 工单 #42 已正式上线。']])
+  assert.deepEqual(x.sent,[['alice','示例工单 #42 已开始处理。'],['alice','示例工单 #42 已正式上线。']])
   assert.equal(replies.length,count)
 })
 test('同名错误连接、旧订阅、错企微来源与存储失败不得外发',async()=>{
@@ -133,7 +133,7 @@ test('同名错误连接、旧订阅、错企微来源与存储失败不得外�
 })
 
 
-test('CNB 只接收单状态且终态与关闭原因一致，输出不含身份或正文',async()=>{
+test('外部工单只接收单状态且终态与关闭原因一致，输出不含身份或正文',async()=>{
   const data={number:'42',state:'open',updated_at:'2025-12-17T18:13:42Z',author:'ignored',body:'ignored',
     labels:[{name:'status/in-progress'},{name:'reporter/ignored'}]}
   const parse=overrides=>snapshot(42,{status:200,data:{...data,...overrides}})
@@ -148,7 +148,7 @@ test('CNB 只接收单状态且终态与关闭原因一致，输出不含身份�
 // Opt-in only. The CLI reads the specified samples. No host, SDK or delivery
 // credentials are used. For offline runs retain only the observed status pairs.
 const samples=process.env.SES_READONLY_SAMPLES
-test('CNB 状态回放：首次开发中静默，真实标签变化仅通知一次，完成与关闭不等于上线',async()=>{
+test('外部工单状态回放：首次开发中静默，真实标签变化仅通知一次，完成与关闭不等于上线',async()=>{
   const ids=samples?samples.split(',').map(Number):[1,2,3]
   assert.equal(ids.length,3)
   const expected=['status/in-progress','status/in-progress','status/done']
@@ -168,9 +168,9 @@ test('CNB 状态回放：首次开发中静默，真实标签变化仅通知一�
         const {execFileSync}=await import('node:child_process')
         let response
         try{
-          response=JSON.parse(execFileSync('/opt/homebrew/bin/cnb',['issues','list-issue-activities',
+          response=JSON.parse(execFileSync(ticketCli,['issues','list-issue-activities',
             '--repo',observed.repo,'--number',String(id),'--page-size','30','-v'],{timeout:15000,stdio:['ignore','pipe','ignore']}))
-        }catch{throw Error('CNB history unavailable')}
+        }catch{throw Error('工单历史 unavailable')}
         assert.equal(response.status,200)
         assert.equal(response.total,response.data.length)
         assert.ok(response.data.some(a=>a.type==='opened'))
@@ -193,7 +193,7 @@ test('CNB 状态回放：首次开发中静默，真实标签变化仅通知一�
       assert.equal(x.sent.length,0)
       await new Promise(resolve=>setTimeout(resolve,5))
       assert.ok(await x.emit({...event,at:Date.now()}))
-      assert.deepEqual(x.sent,[['alice','项目 工单 #'+id+' 已正式上线。']])
+      assert.deepEqual(x.sent,[['alice','示例工单 #'+id+' 已正式上线。']])
     }
   }
 })
@@ -274,7 +274,7 @@ test('主人私聊试发经原生请求及签名建单回执，仅 SDK 主动发
   assert.equal(x.sent.length,0)
   const event={...audit,at:Date.now()}
   assert.deepEqual(await Promise.all([x.emit(event),x.emit(event)]),[true,false])
-  assert.deepEqual(x.sent,[['owner',{msgtype:'markdown',markdown:{content:'【测试】项目 工单 #42 已开始处理。（模拟开发中通知，不代表实际进度）'}}]])
+  assert.deepEqual(x.sent,[['owner',{msgtype:'markdown',markdown:{content:'【测试】示例工单 #42 已开始处理。（模拟开发中通知，不代表实际进度）'}}]])
   assert.equal(x.secrets.get('ses-owner-progress-trial-v1'),'acknowledged')
   assert.equal(await x.emit({...release,at:Date.now()}),false)
 })
@@ -296,7 +296,7 @@ test('签名建单先到只在内存暂存，独立成功且会话与请求匹�
   assert.ok(await confirm({...complete,orcaSessionId:'chat'}))
   assert.ok(await x.emit(snap(1,'backlog')))
   assert.ok(await x.emit(snap(2)))
-  assert.deepEqual(x.sent,[['alice','项目 工单 #42 已开始处理。']])
+  assert.deepEqual(x.sent,[['alice','示例工单 #42 已开始处理。']])
 })
 
 test('关闭、订阅异常和通知回调挂起均不影响正常回复及原始回执',{timeout:1500},async()=>{
@@ -372,7 +372,7 @@ test('128 条普通聊天完成后仍可接单，晚到回执只绑定原请求�
   assert.ok(await x.emit(x.issue('ticket')))
   await x.progress(41)
   await x.progress()
-  assert.deepEqual(x.sent,[['u127','项目 工单 #41 已开始处理。'],['alice','项目 工单 #42 已开始处理。']])
+  assert.deepEqual(x.sent,[['u127','示例工单 #41 已开始处理。'],['alice','示例工单 #42 已开始处理。']])
 })
 
 test('及时验签后等待 301 秒仍可绑定，重放、错会话和共享轮次不能绑定',async t=>{
@@ -394,7 +394,7 @@ test('及时验签后等待 301 秒仍可绑定，重放、错会话和共享轮
   assert.equal(await confirm(result),false)
   assert.equal(await x.raw(frame),false)
   await x.progress()
-  assert.deepEqual(x.sent,[['alice','项目 工单 #42 已开始处理。']])
+  assert.deepEqual(x.sent,[['alice','示例工单 #42 已开始处理。']])
 })
 
 test('首次超五分钟、断线前暂存及请求超过十五分钟均不能绑定',async t=>{
@@ -442,5 +442,5 @@ test('四群并发提单，建单与完成回执乱序、快照重复时每单�
       assert.deepEqual(await Promise.all([x.raw(frame),x.raw(frame)]),[true,false])
     }))
   }
-  assert.deepEqual(x.sent.sort(),jobs.map(j=>[j.user,'项目 工单 #'+j.issue+' 已开始处理。']).sort())
+  assert.deepEqual(x.sent.sort(),jobs.map(j=>[j.user,'示例工单 #'+j.issue+' 已开始处理。']).sort())
 })

@@ -1,6 +1,6 @@
 import {dailyBindings} from './daily.mjs'
 import {ownerFollowups,ownerTurns} from './owner-followups.mjs'
-import {localSource} from './ses-local.mjs'
+import {localSource,isTicketBot} from './ses-local.mjs'
 import {sesNotices} from './ses-notices.mjs'
 import {table} from './table.mjs'
 import {groupWork} from './group-work.mjs'
@@ -174,7 +174,7 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
     show('正在连接 · ' + config.bot)
     const bot = await resolveBot(config,cli)
     config.bot = bot.name
-    if(process.env.ORCA_WECOM_CNB_REPO&&cli===nativeCLI&&!sesSource&&config.bot==='issue-bot助手'){
+    if((process.env.ORCA_WECOM_TICKETING_REPO||process.env.ORCA_WECOM_CNB_REPO)&&cli===nativeCLI&&!sesSource&&isTicketBot(config.bot)){
       try{
         sesSource=await localSource(config,value=>orca.log(value))
         if(sesSource)notices=sesNotices(orca.secrets,config,sesSource)

@@ -11,9 +11,9 @@ const capacity=128
 const retention=90*86400000
 // Global for this plugin installation. Neither unpairing nor a new issue resets consent.
 const trialKey='ses-owner-progress-trial-v1'
-const progressText=issue=>'Open SES 工单 #'+issue+' 已开始处理。'
-const issueUrl=issue=>'https://cnb.cool/'+repo+'/-/issues/'+issue
-const closedText=(name,issue,summary)=>name+'，你提交的 Open SES 工单 [#'+issue+']('+issueUrl(issue)+') 已关单，'+summary+'。'
+const progressText=issue=>'示例工单 #'+issue+' 已开始处理。'
+const issueUrl=issue=>'https://example.invalid/issues/'+repo+'/-/issues/'+issue
+const closedText=(name,issue,summary)=>name+'，你提交的示例工单 [#'+issue+']('+issueUrl(issue)+') 已关单，'+summary+'。'
 
 // One serial writer per pairing, including across reconnects.
 export function sesNotices(secrets,config,source){
@@ -45,7 +45,7 @@ export function sesNotices(secrets,config,source){
   }
   function start(bot,send,ownerHome){
     stop()
-    if(!config.user || bot.id!==config.botId || bot.name!=='open-ses助手')return
+    if(!config.user || bot.id!==config.botId || bot.name!=='工单助手')return
     const current=active={send,ownerHome,since:Date.now()}
     try{
       const cancel=source.subscribe(envelope=>serial(()=>consume(current,envelope)).catch(()=>false),()=>serial(async()=>{
@@ -187,7 +187,7 @@ export function sesNotices(secrets,config,source){
       Object.assign(row,{progress,observed:e.at,revision:e.revision})
     }else if(release && row.baseline && e.at>row.baseline && e.environment==='production' &&
       e.result==='success' && valid(e.releaseId) && e.linkedIssue===e.issue){
-      content='Open SES 工单 #'+e.issue+' 已正式上线。'
+      content='示例工单 #'+e.issue+' 已正式上线。'
     }else return false
     const target=row?.user
     const group=row?.group

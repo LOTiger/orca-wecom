@@ -106,7 +106,7 @@ try{
   assert.equal(await producer({...scope,tenant:'other'},cnb.privateKey,trigger).created(turn,created),false)
   assert.equal(await port.created(turn,created),true)
   assert.equal(await trigger(last),false)
-  // Sanitized CNB label pairs observed in read-only integration. Synthetic clock and numbers.
+  // Sanitized ticket-system label pairs observed in read-only integration. Synthetic clock and numbers.
   async function observe(issue,seconds,status){
     await delay(3)
     const done=status==='done'
@@ -127,7 +127,7 @@ try{
   assert.equal(await trigger(progress),false)
   assert.ok(await observe(42,4,'done'))
   assert.equal(await production(42,cnb),false)
-  assert.deepEqual(packets,[['test-asker','项目 工单 #42 已开始处理。']])
+  assert.deepEqual(packets,[['test-asker','示例工单 #42 已开始处理。']])
   await boot()
   assert.equal(await trigger(progress),false)
   assert.ok(await observe(42,5,'in-progress'))
@@ -136,7 +136,7 @@ try{
   const deployed=last
   await boot()
   assert.equal(await trigger(deployed),false)
-  assert.deepEqual(packets[1],['test-asker','项目 工单 #42 已正式上线。'])
+  assert.deepEqual(packets[1],['test-asker','示例工单 #42 已正式上线。'])
   scope.mode='owner-trial'
   await boot()
   const trial=producer(scope,cnb.privateKey,trigger)
@@ -171,9 +171,9 @@ try{
     status:'closed',at:Date.now(),revision:1700000008000,summary:'「列表显示异常」已在测试分支完成修复，预计下个版本生效'}))
   assert.ok(await local.refresh(46))
   assert.deepEqual(packets.slice(3),[
-    ['test-asker','项目 工单 #46 已开始处理。'],
-    ['test-room','项目 工单 #46 已开始处理。'],
-    ['test-room','项目 工单 #46 已关单，「列表显示异常」已在测试分支完成修复，预计下个版本生效。']
+    ['test-asker','示例工单 #46 已开始处理。'],
+    ['test-room','示例工单 #46 已开始处理。'],
+    ['test-room','反馈人待确认，你提交的示例工单 [#46](https://example.invalid/issues/example/project/-/issues/46) 已关单，「列表显示异常」已在测试分支完成修复，预计下个版本生效。']
   ])
   const before=packets.length
   await boot(true)
