@@ -4,7 +4,6 @@ import {localSource,isTicketBot} from './ses-local.mjs'
 import {sesNotices} from './ses-notices.mjs'
 import {table} from './table.mjs'
 import {groupWork} from './group-work.mjs'
-import {updater} from './updates.mjs'
 import {stageGenerated} from './generated.mjs'
 import {allocate,mediaSender,sweepExports} from './outgoing.mjs'
 import {questions} from './questions.mjs'
@@ -605,9 +604,7 @@ export async function manage(orca,Client,deps={cli,resolveBot,senderName:employe
   const sweep = () => Promise.all([deps.clean(),sweepExports()]).catch(() => orca.log('清理附件缓存失败'))
   sweep()
   const timer = setInterval(sweep,3600000)
-  const stopUpdates=deps.cli===cli?await updater(orca,()=>settings(orca),active):null
   shutdown = () => {
-    stopUpdates?.()
     clearInterval(timer)
     for (const instance of active.values()) instance.stop()
     active.clear()

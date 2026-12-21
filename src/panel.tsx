@@ -2,8 +2,6 @@ import { Badge, Box, IconButton, EmptyState, Separator, Callout, Collapsible, Sp
 
 type Account = { key:string, name:string, status:string, connected?:boolean, relay?:string, roster?:{names:string[],unknown:number} }
 const accounts = atom<Account[]>([])
-type Release={version:string,enabled:boolean,running:boolean,message:string}
-const release=atom<Release|null>(null)
 const current = atom('')
 const editing = atom('')
 const people = atom<{label:string,value:string,name:string}[]>([])
@@ -170,14 +168,11 @@ export function setup(ctx:PanelContext) {
   ctx.subscriptions.push(plugin.on('status',value=>update(value as Account[])))
   ctx.subscriptions.push(plugin.on('changed',key=>{ if (key===read(current)) void refresh() }))
   ctx.subscriptions.push(plugin.on('relayChanged',value=>{hideAddress();set(endpoint,value as string)}))
-  ctx.subscriptions.push(plugin.on('release',value=>set(release,value as Release)))
-  void plugin.request('release').then(value=>set(release,value as Release)).catch(()=>{})
   void loadEndpoint()
   void run('status')
 }
 
 export default function Panel() {
-  const rev=read(release)
   const index = read(page)
   const offset = index * pageSize
   const list = filtered(read(rooms))
@@ -290,17 +285,6 @@ export default function Panel() {
         <Collapsible title="更换服务器或关闭协作">{serverForm}</Collapsible>
       </Stack> : serverForm}
     </Box>
-    {rev?<Box border radius="lg" padding="md" gap="sm">
-      <Row justify="between" align="center">
-        <Text size="xs" weight="semibold">{'插件更新 · v'+rev.version}</Text>
-        <Button size="xs" variant="ghost" disabled={rev.running} onPress={()=>plugin.request('releaseCheck')}>检查并更新</Button>
-      </Row>
-      <Row justify="between" align="center">
-        <Text size="xs" muted>{rev.enabled?'空闲时自动更新':'自动更新已关闭'}</Text>
-        <Button size="xs" variant="outline" onPress={()=>plugin.request('releaseToggle',!rev.enabled)}>{rev.enabled?'关闭':'开启'}</Button>
-      </Row>
-      {rev.message?<Text size="xs" muted>{rev.message}</Text>:null}
-    </Box>:null}
     {notice}
   </Stack>
   return <Stack gap="lg">

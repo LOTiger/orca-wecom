@@ -1,9 +1,9 @@
 {
   "manifestVersion": 2,
   "id": "lotiger-wecom",
-  "name": "企业微信",
-  "version": "0.6.45",
-  "description": "连接多个企业微信机器人与 Orca 智能体，支持机器人间 @ 点名、协作讨论、群聊接力和跨设备会话",
+  "name": "企业微信机器人桥接（非官方）",
+  "version": "0.6.46",
+  "description": "非官方企业微信机器人桥接，连接多个机器人与 Orca 智能体，支持机器人间 @ 点名、协作讨论、群聊接力和跨设备会话。与腾讯或企业微信官方无隶属或背书关系。",
   "engines": {
     "orca": ">=1.4.248"
   },
@@ -14,7 +14,7 @@
     "panels": [
       {
         "id": "lotiger-wecom",
-        "title": "企业微信",
+        "title": "企业微信机器人桥接（非官方）",
         "icon": "blocks",
         "entry": "src/panel.tsx",
         "ui": "components"

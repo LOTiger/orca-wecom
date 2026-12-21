@@ -38,21 +38,3 @@ export async function history(sessionId,cursor){
   if(page.sessionId!==sessionId)throw Error('Wrong session')
   return page
 }
-
-function canonical(value){
-  if(Array.isArray(value))return value.map(canonical)
-  if(!value||typeof value!=='object')return value
-  return Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])]))
-}
-export function responseParams(card,answers){
-  const {sessionId,itemId,revision,fence}=card
-  const fields={itemId,expectedRevision:revision,answers}
-  const payloadFingerprint=digest(JSON.stringify(canonical({method:'agentSession.respondTo:question',sessionId,fields})))
-  return {envelope:{sessionId,clientOperationId:Date.now()+'-'+randomUUID().replaceAll('-',''),
-    expectedRuntimeFence:fence,payloadFingerprint},...fields}
-}
-export async function respond(card,answers){
-  if(card.mode!=='native'||!card.fence)throw Error('Not a live question')
-  const {value}=await request('agentSession.respondToQuestion',responseParams(card,answers))
-  if(value?.itemId!==card.itemId||value.resolution?.state!=='resolved')throw Error('Question not resolved')
-}

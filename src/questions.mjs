@@ -1,4 +1,4 @@
-import {history,respond} from './orca-questions.mjs'
+import {history} from './orca-questions.mjs'
 import {digest} from './followups.mjs'
 
 const bodyText=b=>(b.blocks||[]).filter(v=>v.type==='text').map(v=>v.text).join('\n')
@@ -64,7 +64,7 @@ export function parseAnswers(card,text){
   return {answers,quote:quotes.join('\n\n')}
 }
 
-export function questions(orca,config,targetFor,send,alive,read=history,submit=respond,display=()=>''){
+export function questions(orca,config,targetFor,send,alive,read=history,submit=()=>{},display=()=>''){
   const prefix='question-'+config.deliveryId+'-'
   const store=orca.storage
   const watches=new Map(),locks=new Map(),cards=new Map()
@@ -184,9 +184,7 @@ export function questions(orca,config,targetFor,send,alive,read=history,submit=r
       if(!parsed)return {reply:'没有匹配到答案，请按下面的格式再回复一次。\n\n'+formatCard(card,room.group)}
       if(!live())return
       if(card.mode==='native'){
-        await submit(card,parsed.answers)
-        await forget(key)
-        return {reply:'已回答，原任务继续处理。'}
+        return {reply:'这是 Orca 原生问题，请在 Orca 窗口中直接回答。企业微信桥接不会修改 Orca 的原生问题。'}
       }
       return {message:'以下是对上一轮问题的回答，请继续原任务。\n\n'+parsed.quote,session:record.session,
         stillCurrent:async()=>{

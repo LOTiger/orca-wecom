@@ -2,7 +2,6 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {digest} from './followups.mjs'
 import {currentCard,formatCard,parseAnswers,questions} from './questions.mjs'
-import {responseParams} from './orca-questions.mjs'
 import {EventEmitter} from 'node:events'
 import {manage,deactivate} from './worker.mjs'
 
@@ -20,13 +19,13 @@ function setup(t,read){
   const storage=new Map([['reply-test-1',job]])
   const sent=[],answers=[]
   const make=()=>{
-    const qa=questions({storage,log(){}},{deliveryId:'test'},async()=>'group',async(_,text)=>{sent.push(text)},()=>true,read,async(card,a)=>{answers.push(responseParams(card,a))})
+    const qa=questions({storage,log(){}},{deliveryId:'test'},async()=>'group',async(_,text)=>{sent.push(text)},()=>true,read,async()=>{answers.push(true)})
     t.after(qa.stop)
     return qa
   }
   return {sent,answers,make,storage}
 }
-test('阻塞提问重启不重复，原群原发送者回答后提交原生选项',async t=>{
+test('阻塞提问重启不重复，原群原发送者被引导在 Orca 回答原生问题',async t=>{
   const f=setup(t,async()=>page())
   const first=f.make()
   await first.start()
@@ -39,13 +38,9 @@ test('阻塞提问重启不重复，原群原发送者回答后提交原生选�
   assert.equal(await qa.intercept({...room,key:'another'},'me','2'),undefined)
   assert.match((await qa.intercept(room,'me','3')).reply,/没有匹配/)
   assert.equal(f.answers.length,0)
-  await qa.intercept(room,'me','@助手甲 2')
-  assert.equal(f.answers.length,1)
-  const request=f.answers[0]
-  assert.equal(request.envelope.expectedRuntimeFence,2)
-  assert.equal(request.expectedRevision,3)
-  assert.deepEqual(request.answers,[{questionId:'q1',optionIds:['b']}])
-  assert.equal(request.itemId,'one')
+  const nativeReply=await qa.intercept(room,'me','@助手甲 2')
+  assert.match(nativeReply.reply,/Orca 窗口/)
+  assert.equal(f.answers.length,0)
 })
 test('异步提问按 Orca 原生引用格式续答，支持文字和编号',async t=>{
   const f=setup(t,asyncPage),qa=f.make()
@@ -80,44 +75,6 @@ test('多题逐行作答，多选和补充文字',()=>{
   assert.deepEqual(parseAnswers(card,'1，2\n上午十点').answers,[{questionId:'q1',optionIds:['a','b']},{questionId:'q2',optionIds:[],other:'上午十点'}])
   assert.equal(parseAnswers(card,'1'),undefined)
 })
-test('真实插件入口：原任务等候期间直接回答，不会在原任务后排队', {timeout:9000},async t=>{
-  const config={botId:'bot',bot:'test',id:'wecom',user:'owner',session:'session',deliveryId:'qa'}
-  const orca={secrets:new Map([['connection',JSON.stringify({version:2,accounts:[config]})],['relay-address','off']]),
-    storage:new Map(),panels:{handle(){},post(){}},host:{call:async()=>{}},log(){}}
-  let client,prompt,sends=0,done,shown
-  const waiting=new Promise(r=>{done=r}),question=new Promise(r=>{shown=r})
-  const replies=[]
-  class Client extends EventEmitter{
-    apiClient={httpClient:{defaults:{}}}
-    constructor(){super();client=this}
-    connect(){this.isConnected=true;this.emit('authenticated')}
-    disconnect(){this.isConnected=false;this.emit('disconnected')}
-    async replyStream(frame,id,text,end){if(end)replies.push(text)}
-    async sendMessage(target,body){shown(body.markdown.content)}
-  }
-  let resolved=false
-  const deps={readQuestions:async()=>resolved?{items:[]}:page(prompt),
-    submitQuestion:async(c,a)=>{assert.equal(a[0].optionIds[0],'b');resolved=true;done()},
-    clean:async()=>{},senderName:async()=> 'Owner',resolveBot:async()=>({id:'bot',name:'test'}),
-    cli:async(type,action,...args)=>{
-      if(type==='automations')return {automations:[]}
-      if(action==='chats')return {chats:[{id:'session',home:true,homeOf:'owner'}]}
-      if(action==='worker-list')return {workers:[]}
-      if(action==='send'){sends++;prompt=args[1];return {requestId:'original'}}
-      if(action==='wait'){await waiting;return {status:'done',outcome:'success',turn:'own'}}
-      if(action==='read')return {entries:[{role:'user',text:prompt},{role:'assistant',text:'已完成'}]}
-      throw Error('unexpected call')
-    }}
-  t.after(deactivate)
-  await manage(orca,Client,deps)
-  const receive=(msgid,content)=>client.listeners('message')[0]({body:{chattype:'single',msgid,msgtype:'text',text:{content},from:{userid:'owner'}}})
-  const original=receive('m','开始')
-  assert.match(await question,/使用哪个环境/)
-  await receive('answer','2')
-  await original
-  assert.equal(sends,1)
-  assert.ok(replies.includes('已完成'))
-})
 test('Orca 已回答或进入另一轮后，排队中的异步答案不会串到新任务',async t=>{
   const p=asyncPage(),f=setup(t,async()=>p),qa=f.make()
   await qa.start()
@@ -134,7 +91,7 @@ test('子任务和普通文字伪造的工具名不能发起提问',()=>{
   assert.equal(currentCard(p,digest('original')),undefined)
 })
 
-test('同群两人同时等待确认，重启后各自回答 2 只提交到本人任务',async t=>{
+test('同群两人同时等待确认，重启后引导在 Orca 回答原生问题',async t=>{
   const storage=new Map(),answers=[],sent=[]
   const cfg={deliveryId:'multi'}
   const create=()=>questions({storage,log(){}},cfg,async()=>'group',async(_,text)=>{sent.push(text)},()=>true,
@@ -157,8 +114,9 @@ test('同群两人同时等待确认，重启后各自回答 2 只提交到本�
   assert.ok(next.held(room.key,'member1',digest('A')))
   assert.equal(await next.intercept(room,'C','帮我提个工单'),undefined)
   assert.match((await next.intercept(room,'C','2')).reply,/原提问人/)
-  await Promise.all(['A','B'].map(id=>next.intercept(room,id,'2')))
-  assert.deepEqual(answers.sort(),[['A','b'],['B','b']])
-  assert.equal(next.held(room.key,'',digest('C')),false)
-  assert.equal(next.held(room.key,'member1',digest('A')),false)
+  const replies=await Promise.all(['A','B'].map(id=>next.intercept(room,id,'2')))
+  assert.ok(replies.every(r=>/Orca 窗口/.test(r.reply)))
+  assert.deepEqual(answers,[])
+  assert.equal(next.held(room.key,'',digest('C')),true)
+  assert.equal(next.held(room.key,'member1',digest('A')),true)
 })
