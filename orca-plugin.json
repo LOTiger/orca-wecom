@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "lotiger-wecom",
   "name": "oh-my-wecom-bot",
-  "version": "0.6.49",
+  "version": "0.6.50",
   "description": "在企业微信里私聊机器人或在群里 @ 它，让 Orca 智能体回复消息、收发图片和文件、设置提醒。支持多个机器人和跨设备协作。由社区开发，非腾讯或企业微信官方产品。",
   "engines": {
     "orca": ">=1.4.248"

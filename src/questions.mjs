@@ -64,6 +64,9 @@ export function parseAnswers(card,text){
   return {answers,quote:quotes.join('\n\n')}
 }
 
+export const staleQuestion='原问题已处理或已变化，这次没有提交答案。请回复最新提问，或直接说明要处理的事项。'
+const normalizeQuote=text=>text.replace(/[*\s]/gu,'').normalize('NFC')
+
 export function questions(orca,config,targetFor,send,alive,read=history,submit=()=>{},display=()=>''){
   const prefix='question-'+config.deliveryId+'-'
   const store=orca.storage
@@ -138,7 +141,7 @@ export function questions(orca,config,targetFor,send,alive,read=history,submit=(
       }else if(key.startsWith(prefix)){
         const record=await store.get(key)
         if(!record?.contact||record.until<Date.now()){await forget(key);continue}
-        if(!record.contact.group)continue
+        if(!record.contact.group||record.stale)continue
         const dest=cardKey(record.contact)
         if(key!==dest){
           if(!await store.get(dest))await store.set(dest,record)
@@ -150,24 +153,37 @@ export function questions(orca,config,targetFor,send,alive,read=history,submit=(
     await poll()
   }
   function stop(){online=false;clearInterval(timer);timer=undefined;watches.clear()}
-  async function intercept(room,user,input){
+  async function intercept(room,user,input,quote){
     const key=cardKey({room:room.key,group:room.group,user:digest(user)})
     return serial(key,async()=>{
       const record=await store.get(key)
       if(!live())return
       const text=(room.group?input.replace(/^@\S+\s+/u,''):input).trim()
+      const numeric=/^[\d,，、\s]+$/.test(text)
+      const quoted=normalizeQuote(quote?.text?.content||quote?.markdown?.content||'')
+      const quotedCard=quoted.includes('请补充信息')
       if(!record?.sent){
         if(room.group&&/^[\d,，、 ]+$/.test(text)&&Array.from(cards.values()).some(c=>c.contact.room===room.key&&c.until>Date.now()))
           return {reply:'请由原提问人回答。'}
+        if(quotedCard&&numeric)return {reply:staleQuestion}
         return
       }
-      if(record.until<Date.now()){await forget(key);return}
-      if(record.route!==digest(room.target)||await targetFor(record.session)!==room.target)return {reply:'会话已变化，请在 Orca 确认。'}
+      if(record.until<=Date.now()){
+        await forget(key)
+        if(numeric||quotedCard)return {reply:'原问题已过期，未提交答案。请直接说明事项和选择，我会重新核对。'}
+        return
+      }
+      if(record.stale){
+        await forget(key)
+        if(numeric||quotedCard)return {reply:staleQuestion}
+        return
+      }
+      if(record.route!==digest(room.target)||await targetFor(record.session)!==room.target)return {reply:staleQuestion}
       const page=await read(record.session)
       const card=currentCard(page,record.prompt)
       if(!card||card.key!==record.card){
         await forget(key)
-        if(/^\d+$/.test(text)||record.mode==='native')return {reply:'这个问题已处理或已变化，请查看最新问题。'}
+        if(numeric||quotedCard||record.mode==='native')return {reply:staleQuestion}
         return
       }
       if(record.contact.user!==digest(user)){
@@ -180,19 +196,30 @@ export function questions(orca,config,targetFor,send,alive,read=history,submit=(
       }
       if(!text&&card.mode==='async')return
       if(!text)return {reply:'请用文字或选项序号回答当前问题。'}
+      // A number quoted from an older card must never select a new option.
+      if(numeric&&quotedCard&&!quoted.endsWith(normalizeQuote(formatCard(card,room.group))))
+        return {reply:staleQuestion}
       const parsed=parseAnswers(card,text)
       if(!parsed)return {reply:'没有匹配到答案，请按下面的格式再回复一次。\n\n'+formatCard(card,room.group)}
       if(!live())return
       if(card.mode==='native'){
         return {reply:'这是 Orca 原生问题，请在 Orca 窗口中直接回答。企业微信桥接不会修改 Orca 的原生问题。'}
       }
+      const same=c=>c?.sent&&!c.stale&&c.card===record.card&&c.session===record.session&&
+        c.prompt===record.prompt&&c.route===record.route&&c.contact?.user===record.contact.user
       return {message:'以下是对上一轮问题的回答，请继续原任务。\n\n'+parsed.quote,session:record.session,
-        stillCurrent:async()=>{
+        stillCurrent:()=>serial(key,async()=>{
           const current=await store.get(key)
-          if(current?.card!==card.key)return false
-          return currentCard(await read(record.session),record.prompt)?.key===card.key
-        },
-        consumed:async()=>{if((await store.get(key))?.card===record.card)await forget(key)}}
+          if(!live()||!same(current))return false
+          if(current.until<=Date.now()){await forget(key);return false}
+          if(await targetFor(record.session)!==room.target)return false
+          if(currentCard(await read(record.session),record.prompt)?.key===card.key)return true
+          // Release the slot but let a late bare number get a stale-card reply.
+          cards.delete(key)
+          await store.set(key,{...current,stale:true})
+          return false
+        }),
+        consumed:()=>serial(key,async()=>{if(same(await store.get(key)))await forget(key)})}
     })
   }
   return {start,stop,watch,poll,finish,intercept,held,busy:()=>locks.size>0}

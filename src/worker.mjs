@@ -6,7 +6,7 @@ import {table} from './table.mjs'
 import {groupWork} from './group-work.mjs'
 import {stageGenerated} from './generated.mjs'
 import {allocate,mediaSender,sweepExports} from './outgoing.mjs'
-import {questions} from './questions.mjs'
+import {questions,staleQuestion} from './questions.mjs'
 import {recovery,answerFor} from './recovery.mjs'
 import {parseAddress} from './relay.mjs'
 import {cooperation,settings,discussion} from './cooperation.mjs'
@@ -412,7 +412,7 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
       const started = Date.now()
       const blocked=queues.has(queueKey)
       const previous = queues.get(queueKey) || Promise.resolve()
-      let release
+      let release,deliveredSession
       const queue = new Promise(resolve => { release = resolve })
       queues.set(queueKey, queue)
       try {
@@ -421,10 +421,10 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
         // A blocking question holds the sender queue. Resolve it before waiting on that queue.
         let answerInput
         try{
-          answerInput=await qa.intercept(room,user,msgtype==='text'?input:'')
+          answerInput=await qa.intercept(room,user,msgtype==='text'?input:'',frame.body.quote)
         }catch{
           orca.log('问题状态未确认')
-          return await reply('暂时无法确认提问状态，请在 Orca 查看原问题。').catch(quiet)
+          return await reply('暂时无法核对问题，未确认提交结果。请稍后询问处理进度。').catch(quiet)
         }
         if(answerInput?.reply){
           await remember()
@@ -440,7 +440,7 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
         const message = answerInput?.message ?? await prepare(frame.body, ws, value => orca.log(value),
           (kind,path)=>line?.files.push(kind+' '+path))
         await progress
-        await previous
+        const previousSession=await previous
         if (client !== ws) return
         await remember()
         const author = (await identify(user)) || fallback
@@ -453,7 +453,10 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
         if(line)line.session=session
         if (client !== ws) return
         if(answerInput?.session && (session!==answerInput.session||!await answerInput.stillCurrent())){
-          await reply('原会话已变化，请在 Orca 查看原问题。')
+          orca.log('选项复核未通过，未转交 · '+ref)
+          await reply(previousSession===answerInput.session
+            ? '上一条消息已有回复，这次没有再提交答案。请核对上条结果，如需调整请直接说明。'
+            : staleQuestion)
           return
         }
         orca.panels.post('changed',bot.id)
@@ -513,6 +516,7 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
         if (client !== ws) return
         if(line)groups.finish(line,answer)
         else if(room.group)groups.published(room,answer)
+        deliveredSession=session
         orca.log('企微已确认收到回复')
         if(!command&&room.group)record(parent,answer,'群内发言 · 已送达')
         if(plan){
@@ -528,6 +532,10 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
         online()
       } catch (error) {
         if(error.pendingReply)return
+        if(error.message==='Question session unavailable'&&client===ws){
+          await reply('原问题暂时无法续接，未提交答案。请稍后回复最新提问，或直接说明事项和选择。').catch(quiet)
+          return
+        }
         orca.log('处理失败 ' + (error.code || error.name || 'unknown'))
         if (client === ws) {
           show('消息处理异常，请在 Orca 查看任务状态。')
@@ -542,7 +550,7 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
         // A question answer can finish before its parent; keep later work behind that parent.
         void previous.then(()=>{
           if (queues.get(queueKey) === queue) queues.delete(queueKey)
-          release()
+          release(deliveredSession)
         })
       }
     })

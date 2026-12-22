@@ -120,3 +120,89 @@ test('同群两人同时等待确认，重启后引导在 Orca 回答原生问�
   assert.equal(next.held(room.key,'',digest('C')),true)
   assert.equal(next.held(room.key,'member1',digest('A')),true)
 })
+
+test('引用原卡片可续接，旧卡片的序号不能选中新题，排队时过期不再提交',async t=>{
+  const p=asyncPage(),f=setup(t,async()=>p),qa=f.make()
+  await qa.start()
+  const quote={text:{content:'甲，请确认：\n'+f.sent[0].replaceAll('**','')}}
+  const reply=()=>qa.intercept(room,'me','@机器人 1',quote)
+  const input=await reply()
+  assert.match(input.message,/SaaS$/)
+  assert.equal(await input.stillCurrent(),true)
+  p.items[1].body.blocks[0].input.questions[0].options.reverse()
+  await qa.finish(f.storage.get('reply-test-1'),'')
+  assert.match((await reply()).reply,/最新提问/)
+  assert.equal(await input.stillCurrent(),false)
+  await input.consumed()
+  const valid=await qa.intercept(room,'me','1',{text:{content:f.sent.at(-1)}})
+  assert.match(valid.message,/内部$/)
+  const entry=[...f.storage.values()].find(x=>x.sent)
+  entry.until=Date.now()-1
+  assert.equal(await valid.stillCurrent(),false)
+  assert.match((await reply()).reply,/最新提问/)
+  assert.equal(qa.held(room.key,'','other'),false)
+})
+
+test('群内先发文字再引用回复 1，前条已回复时不重新派发',{timeout:9000},async t=>{
+  const account={botId:'bot',bot:'test',id:'wx',user:'owner',session:'home',deliveryId:'d'}
+  const storage=new Map()
+  const orca={storage,secrets:new Map([['connection',JSON.stringify({version:2,accounts:[account]})],['relay-address','off']]),
+    panels:{handle(){},post(){}},host:{call:async()=>{}},log(){}}
+  const chats=[{id:'home',home:true,homeOf:'owner'}],tasks=[],sent=[]
+  const slow=Promise.withResolvers(),started=Promise.withResolvers(),shown=Promise.withResolvers(),queued=Promise.withResolvers()
+  let ws
+  class Client extends EventEmitter{
+    apiClient={httpClient:{defaults:{}}}
+    connect(){ws=this;this.isConnected=true;this.emit('authenticated')}
+    disconnect(){this.isConnected=false;this.emit('disconnected')}
+    async replyStream(frame,id,text,end){
+      if(end)sent.push([frame.body.msgid,text])
+      else if(frame.body.msgid==='3')queued.resolve()
+    }
+    async sendMessage(target,body){shown.resolve(body.markdown.content)}
+  }
+  t.after(()=>{slow.resolve();deactivate()})
+  await manage(orca,Client,{clean:async()=>{},senderName:async()=> '甲',
+    readQuestions:async session=>{
+      if(!tasks.length)return {items:[]}
+      const p=asyncPage()
+      p.sessionId=session
+      p.items[0]=user(tasks[0].text)
+      if(tasks.length>1)p.items.push(user(tasks[1].text))
+      return p
+    },
+    resolveBot:async()=>({id:'bot',name:'test',workspace:'w'}),cli:async(type,action,...args)=>{
+      if(type==='automations')return {automations:[]}
+      if(action==='chats')return {chats}
+      if(action==='launch'){
+        chats.push({id:'session'})
+        return {outcome:{kind:'structured',sessionId:'session'},worktreeId:'w'}
+      }
+      if(action==='rename')return {}
+      if(action==='worker-list')return {workers:[]}
+      if(action==='send'){
+        tasks.push({text:args[1],reply:'回复'+tasks.length})
+        started.resolve()
+        return {requestId:String(tasks.length)}
+      }
+      if(action==='wait'){
+        if(args[0]==='1')await slow.promise
+        return {status:'done',turn:'own',outcome:'success'}
+      }
+      if(action==='read')return {entries:tasks.flatMap(x=>[{role:'user',text:x.text},{role:'assistant',text:x.reply}])}
+      throw Error('unexpected command')
+    }})
+  const receive=(msgid,content,quote)=>ws.listeners('message')[0]({body:{chattype:'group',chatid:'group',msgid,
+    msgtype:'text',from:{userid:'me'},text:{content},quote}})
+  const first=receive('1','选择环境')
+  await started.promise
+  const second=receive('2','用 SaaS')
+  const card=await shown.promise
+  const third=receive('3','@test 1',{text:{content:card}})
+  await queued.promise
+  slow.resolve()
+  await Promise.all([first,second,third])
+  assert.equal(tasks.length,2)
+  assert.deepEqual(sent.map(x=>x[0]),['1','2','3'])
+  assert.match(sent.at(-1)[1],/上一条消息已有回复/)
+})
