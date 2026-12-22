@@ -1,9 +1,9 @@
 {
   "manifestVersion": 2,
   "id": "lotiger-wecom",
-  "name": "企业微信机器人桥接（非官方）",
-  "version": "0.6.46",
-  "description": "非官方企业微信机器人桥接，连接多个机器人与 Orca 智能体，支持机器人间 @ 点名、协作讨论、群聊接力和跨设备会话。与腾讯或企业微信官方无隶属或背书关系。",
+  "name": "oh-my-wecom-bot",
+  "version": "0.6.47",
+  "description": "在企业微信里私聊机器人或在群里 @ 它，让 Orca 智能体回复消息、收发图片和文件、设置提醒。支持多个机器人和跨设备协作。由社区开发，非腾讯或企业微信官方产品。",
   "engines": {
     "orca": ">=1.4.248"
   },
@@ -14,7 +14,7 @@
     "panels": [
       {
         "id": "lotiger-wecom",
-        "title": "企业微信机器人桥接（非官方）",
+        "title": "企业微信机器人",
         "icon": "blocks",
         "entry": "src/panel.tsx",
         "ui": "components"
@@ -36,5 +36,11 @@
       "kind": "secrets:own"
     }
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "screenshots": [
+    {
+      "path": "docs/screenshots/overview.png",
+      "alt": "会话和连接设置"
+    }
+  ]
 }
