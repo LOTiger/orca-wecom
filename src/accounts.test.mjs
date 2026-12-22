@@ -11,7 +11,7 @@ test('保留原配对、双机器人独立配对、会话隔离、重启恢复�
     panels:{handle:(k,f)=>{handlers[k]=f},post(){}},host:{call:async()=>{}},log(){}}
   class Client extends EventEmitter {
     apiClient={httpClient:{defaults:{}}}
-    constructor({botId}) {super();clients.set(botId,this)}
+    constructor({botId,maxReconnectAttempts}) {super();assert.equal(maxReconnectAttempts,-1);clients.set(botId,this)}
     connect(){this.isConnected=true;this.emit('authenticated')}
     disconnect(){this.isConnected=false;this.emit('disconnected')}
     async replyStream(){}
@@ -45,6 +45,16 @@ test('保留原配对、双机器人独立配对、会话隔离、重启恢复�
   assert.equal((await handlers.history('a'))[0].value,'a-home')
   assert.equal((await handlers.history('b'))[0].value,'b-home')
   await assert.rejects(handlers.openChat({key:'b',id:'a-home'}))
+  second.isConnected=false
+  second.emit('disconnected','code: 1006')
+  second.emit('reconnecting',1)
+  assert.match(handlers.status()[1].status,/自动重连/)
+  assert.deepEqual(JSON.parse(JSON.stringify(handlers.status())),handlers.status())
+  assert.equal(handlers.status()[0].connected,true)
+  second.emit('error',{code:'WS_AUTH_FAILURE_EXHAUSTED'})
+  assert.match(handlers.status()[1].status,/认证多次失败/)
+  second.emit('disconnected','New connection established, server disconnected this connection')
+  assert.match(handlers.status()[1].status,/其他实例/)
   await handlers.retry('b')
   assert.ok(!second.isConnected && first.isConnected)
   deactivate()

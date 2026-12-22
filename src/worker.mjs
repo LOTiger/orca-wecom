@@ -190,7 +190,7 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
     let name = known.find(row=>row.value===ownerKey)?.name || ''
     orca.log('已载入成员姓名 · ' + bot.id.slice(0,8) + ' · ' + known.filter(row=>row.name).length)
     const quiet = () => {}
-    const ws = new Client({ botId: config.id, secret: config.secret,
+    const ws = new Client({ botId: config.id, secret: config.secret, maxReconnectAttempts:-1,
       logger: { debug: quiet, info: quiet, warn: quiet, error: quiet } })
     client = ws
     const post = async (target,content) => {
@@ -332,8 +332,34 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
       expires = Date.now() + 600000
       show('请在 10 分钟内私聊企微机器人，发送以下配对码（过期请重连）\n' + code)
     })
-    ws.on('error', () => { if (client === ws) show('连接异常，请检查 Bot ID、Secret 和网络。') })
-    ws.on('disconnected', () => { if(client===ws){notices?.stop();coop?.stop();coop=undefined;relayStatus=roster=undefined} qa.stop(); outbox.stop(); delivery.stop(); later.stop(); if (client === ws) show('连接已断开，请检查网络或重连。') })
+    const reportConnection=value=>{
+      orca.log('企微 · '+bot.id.slice(0,8)+' · '+value)
+      show(value)
+    }
+    ws.on('error', error=>{
+      if(client!==ws)return
+      if(error?.code==='WS_AUTH_FAILURE_EXHAUSTED')return reportConnection('认证多次失败，请核对机器人配置后重连。')
+      if(error?.code==='WS_RECONNECT_EXHAUSTED')return reportConnection('自动重连已停止，请检查网络后重连。')
+      if(error?.message?.startsWith('Authentication failed:'))reportConnection('企微认证失败，正在重试。')
+      else orca.log('企微连接异常 · '+bot.id.slice(0,8))
+    })
+    ws.on('reconnecting',attempt=>{
+      if(client===ws&&(attempt===1||attempt%10===0))reportConnection('连接中断，正在自动重连（第 '+attempt+' 次）。')
+    })
+    ws.on('disconnected', reason=>{
+      if(client!==ws)return
+      notices?.stop()
+      coop?.stop()
+      coop=undefined
+      relayStatus=roster=undefined
+      qa.stop()
+      outbox.stop()
+      delivery.stop()
+      later.stop()
+      if(reason==='New connection established, server disconnected this connection')
+        return reportConnection('企微检测到同一机器人有新连接，本机已下线。请确认其他实例已停止后重连。')
+      if(!status.startsWith('企微认证失败'))show('连接中断，等待重连。')
+    })
     ws.on('message', async frame => {
       if (client !== ws) return
       const { from, chattype, msgid, msgtype, text, voice } = frame.body
@@ -538,7 +564,7 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
       finally { connecting=false }
     },
     setRelay:value=>resetRelay?.(value),
-    summary: () => ({ key:config.botId, name:config.bot, status, connected:!!client?.isConnected && !!config.user, relay:relayStatus, roster }),
+    summary: () => ({ key:config.botId, name:config.bot, status, connected:!!client?.isConnected && !!config.user, ...(relayStatus?{relay:relayStatus}:{}), ...(roster?{roster}:{}) }),
     history: () => native ? native.list() : [],
     open: id => native.open(id)
   }

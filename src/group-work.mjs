@@ -24,7 +24,7 @@ export function groupWork(queues,bridge,storage,qa,clock=Date.now){
     g.lines.push(line)
     return line
   }
-  const related=/刚才|前面|上面|上述|这个|这些|他俩|他们|她们|合并|汇总|一起|接着|继续|补充|之前|截图|图片|附件|文件|上一条|这两/
+  const related=/刚才|前面|上面|上述|这个|这些|他俩|他们|她们|合并|汇总|一起|接着|继续|补充|之前|截图|图片|视频|录屏|附件|文件|上一条|这两/
   function recent(room,line){
     const entries=state(room).lines
     const pos=entries.indexOf(line)
