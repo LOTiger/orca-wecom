@@ -304,7 +304,7 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
         coop=cooperation({orca,config,cfg,delivery,queues,journal,send,groups,ask:(session,text,sender,background)=>ask(session,text,sender,cli,null,null,null,background),notify:s=>{relayStatus=s;notify()},alive:()=>client===ws && ws.isConnected,
           parallel:async(room,parent,slot)=>{
             const id=await bridge.parallel(room,parent,slot)
-            await delivery.bind(id,room.target)
+            if(!String(slot).startsWith('private-'))await delivery.bind(id,room.target)
             return id
           },
           activeSessions:async()=>new Set((await cli('bot','chats','--bot',bot.id,'--all')).chats
@@ -395,6 +395,9 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
         } finally { pairing = false;lastReply=Date.now() }
         return
       }
+      const requestText=input || (frame.body.mixed?.msg_item||[]).map(p=>p.text?.content||'').join(' ')
+      const request=room.group?discussion(requestText,bot.name):{mode:'direct'}
+      const privateRequest=!!request.output||room.group&&coop?.followup(room,user,request.text)
       const token = room.key + ':' + msgid
       if (pending.has(token)) return
       pending.add(token)
@@ -421,7 +424,7 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
         // A blocking question holds the sender queue. Resolve it before waiting on that queue.
         let answerInput
         try{
-          answerInput=await qa.intercept(room,user,msgtype==='text'?input:'',frame.body.quote)
+          if(!privateRequest)answerInput=await qa.intercept(room,user,msgtype==='text'?input:'',frame.body.quote)
         }catch{
           orca.log('问题状态未确认')
           return await reply('暂时无法核对问题，未确认提交结果。请稍后询问处理进度。').catch(quiet)
@@ -430,14 +433,14 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
           await remember()
           return await reply(answerInput.reply).catch(quiet)
         }
-        if(pending.size>8)return await reply('消息较多，请稍后重发。').catch(quiet)
+        if(pending.size>8)return privateRequest?undefined:await reply('消息较多，请稍后重发。').catch(quiet)
         const ref=digest(token).slice(24,32)
-        const progress = reply(blocked ? '已收到，等你的上一条处理完就继续…' : '正在处理…', false)
+        const progress = privateRequest?Promise.resolve():reply(blocked ? '已收到，等你的上一条处理完就继续…' : '正在处理…', false)
           .then(()=>orca.log('进度已获企微确认 · '+ref),()=>orca.log('进度回复失败，继续处理 · '+ref))
         const person = route(config.id, { chattype:'single', from })
         const fallback='成员 '+person.key.slice(0,8)
-        if(room.group&&!answerInput)line=groups.begin(room,frame.body,fallback,member)
-        const message = answerInput?.message ?? await prepare(frame.body, ws, value => orca.log(value),
+        if(room.group&&!answerInput&&!privateRequest)line=groups.begin(room,frame.body,fallback,member)
+        const message = privateRequest?requestText:answerInput?.message ?? await prepare(frame.body, ws, value => orca.log(value),
           (kind,path)=>line?.files.push(kind+' '+path))
         await progress
         const previousSession=await previous
@@ -463,18 +466,17 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
         if(session!==parent)await delivery.bind(session,room.target)
         const kind = room.group ? '群聊，回复对全群可见' : owner ? '私聊，已配对主人' : '私聊，团队成员'
         let job
-        const requestText=input || (frame.body.mixed?.msg_item||[]).map(p=>p.text?.content||'').join(' ')
-        const intent=!answerInput&&room.group?discussion(requestText,bot.name):{mode:'direct'}
-        const command=intent.mode==='command'||intent.mode==='private'
-        const background=room.group?groups.background(room,line,requestText):''
-        const context={input:requestText,intent,progress:text=>reply(text,false),user,room,session:parent,work:session,msgid,
-          background,history:groups.clues(room,line,frame.body,requestText),sendNotice:text=>send(room.target,text)}
+        const intent=answerInput?{mode:'direct'}:request
+        const command=intent.mode==='command'||privateRequest
+        const background=room.group&&!privateRequest?groups.background(room,line,requestText):''
+        const context={input:requestText,intent,user,room,session:parent,work:session,msgid,
+          background,history:privateRequest?[]:groups.clues(room,line,frame.body,requestText),sendNotice:text=>send(room.target,text)}
         const first=async part=>{
           if(client!==ws) throw Error('Disconnected')
           if(Date.now()-started<240000) {
             try { await reply(part); orca.log('原流已收尾 · '+ref); return }
             catch(error) {
-              if(room.group&&!command&&!Number.isInteger(error?.errcode))
+              if(room.group&&(privateRequest||!command)&&!Number.isInteger(error?.errcode))
                 throw Object.assign(Error('Unknown stream ACK'),{unconfirmed:true})
               orca.log('流式回复失败，改发至原会话 · '+ref)
             }
@@ -484,7 +486,9 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
         }
         let plan,answer
         if(command){
-          answer=await coop?.command(context) || '本机器人尚未配置跨设备协作。'
+          answer=await coop?.command(context)
+          if(privateRequest&&!answer)return
+          answer||='本机器人尚未配置跨设备协作。'
           await send(room.target,answer,null,first)
           if(intent.mode==='private'||intent.text?.startsWith('/幕后'))record(parent,answer,'主持回复 · 企微已接收')
         }else{
@@ -531,6 +535,7 @@ function connection(orca,config,notify,pair,Client,{cli,resolveBot,senderName,re
         orca.panels.post('changed',bot.id)
         online()
       } catch (error) {
+        if(privateRequest){orca.log('幕后讨论未确认，不另发群消息');return}
         if(error.pendingReply)return
         if(error.message==='Question session unavailable'&&client===ws){
           await reply('原问题暂时无法续接，未提交答案。请稍后回复最新提问，或直接说明事项和选择。').catch(quiet)

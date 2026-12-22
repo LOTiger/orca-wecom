@@ -107,7 +107,7 @@ test('首位迟迟不答不阻塞第二位，重启只查回执，超时后迟�
   await x.late[peers[0]]({status:'done',speech:'迟到'})
   await x.poll()
   assert.equal(x.summaries.length,1)
-  assert.match(x.summaries[0][1],/助手B（未回复）/)
+  assert.match(x.summaries[0][1],/助手B（送达待确认）/)
   assert.deepEqual(x.asks,peers)
 })
 test('群绑定变更后不发汇总',async t=>{

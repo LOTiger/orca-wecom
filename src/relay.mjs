@@ -145,7 +145,8 @@ export function relay(cfg,receive,status=()=>{},Socket=WebSocket){
             transmit({reply:data.check,result,checked:true},digest(['check',m.ref]),m.from)
           return
         }
-        if(data.moderated==='private')data.question=data.privateTopic
+        if(data.phase&&data.moderated!=='private')return
+        if(data.moderated==='private')data.question=data.phase==='publish'?'确认本人发言':data.privateTopic
         if(typeof data.question!=='string'||!data.question.trim()||data.question.length>1500)return
         // Older clients read the combined question. New clients retain separate turns.
         if(Array.isArray(data.history)&&Number.isInteger(data.taskLength)&&data.taskLength>0)
@@ -167,7 +168,7 @@ export function relay(cfg,receive,status=()=>{},Socket=WebSocket){
   connect()
   return {
     join,discover,pending:()=>waiting.size>0,online:()=>ready&&!closed,
-    ask(peer,chat,msgid,question,onLate=()=>{},trail,moderated=false,round,history=[],progress=()=>{},probeOnly){
+    ask(peer,chat,msgid,question,onLate=()=>{},trail,moderated=false,round,history=[],progress=()=>{},probeOnly,phase,expires){
       if(!ready||closed)return Promise.resolve('offline')
       const to=alias(peer)
       if(to===id)return Promise.resolve('denied')
@@ -196,7 +197,7 @@ export function relay(cfg,receive,status=()=>{},Socket=WebSocket){
             if(!accepted){
               accepted=true
               clearTimeout(deadline)
-              deadline=setTimeout(expire,probeOnly===undefined?960000:180000)
+              deadline=setTimeout(expire,phase?Math.max(1,expires-Date.now()):probeOnly===undefined?960000:180000)
               resolve('accepted')
             }
             if(checked)progress(result==='recovering'?'recovering':'working')
@@ -217,7 +218,11 @@ export function relay(cfg,receive,status=()=>{},Socket=WebSocket){
           // Leave space for relay metadata, encryption and base64 in a 16 KiB frame.
           if(Buffer.byteLength(JSON.stringify(payload))>11000)delete payload.history
           // Legacy receivers ignore envelopes without question, never post a private draft.
-          if(moderated==='private'){payload.privateTopic=payload.question;delete payload.question}
+          if(moderated==='private'){
+            if(phase){payload.phase=phase;payload.expires=expires}
+            if(phase!=='publish')payload.privateTopic=payload.question
+            delete payload.question
+          }
           transmit(payload,ref,to)
         }
         catch{finish(ref,'unknown',true)}

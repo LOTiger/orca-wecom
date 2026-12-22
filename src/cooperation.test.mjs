@@ -155,18 +155,17 @@ test('日常表达区分个人回答、公开发言、幕后汇总与强制指�
   for(const [mode,items] of Object.entries(cases))
     for(const input of items)assert.equal(discussion('@助手甲 '+input,'助手甲').mode,mode,input)
 })
-test('主持先报邀请进度，汇总保留缺席信息，未点名的伙伴不代答',async()=>{
+test('主持不发邀请进度，汇总保留缺席信息，未点名的伙伴不代答',async()=>{
   const {room,c,events}=fixture([{status:'done',speech:'先合并'}])
   const run=input=>c.command({room,session:'s',msgid:'m',input,progress:async text=>{events.push(text)}})
   const answer=await run('@B 请组织助手B和工单助手讨论一下，如何解决工单增长？')
-  assert.match(events[0],/先和工单助手.*没联系上助手B/)
-  assert.equal(events[1][0],'工单助手')
-  assert.match(answer,/没联系上助手B。\n\nanswer/)
+  assert.equal(events[0][0],'工单助手')
+  assert.match(answer,/answer\n\n暂时没联系上助手B。/)
   assert.match(await run('/幕后 组织助手B讨论进度'),/没联系上助手B/)
-  assert.equal(events.length,3)
+  assert.equal(events.length,2)
   c.stop()
 })
-test('进度发送失败也会继续，伙伴没回时不编造总结',async()=>{
+test('伙伴没回时不编造总结',async()=>{
   const {room,c,events}=fixture(['offline'])
   const answer=await c.command({room,session:'s',msgid:'m',input:'组织一下开会',progress:async()=>{throw Error()}})
   assert.match(answer,/未收到工单助手的意见/)
@@ -224,4 +223,235 @@ test('跨设备催办只查询原任务，丢回执、慢回复、中断和旧�
     if(mode==='恢复')assert.ok(events.includes('recovering'))
     if(mode==='慢回复'||mode==='丢接单')assert.ok(events.includes('working'))
   }
+})
+
+function roundTrip(t,{answer='好嘞！',respond=async()=> 'done',privateTimeout,now}={}){
+  const room=route('bot',{chattype:'group',chatid:'g'})
+  const storage=new Map([['chat-B-'+room.key,'s']])
+  const asks=[],sent=[],calls=[]
+  let receive
+  const c=cooperation({orca:{storage},privateTimeout,now,config:{botId:'B',id:'bot',deliveryId:'d',user:'owner'},
+    cfg:{name:'乙'},queues:new Map(),delivery:{targetFor:()=>room.target},alive:()=>true,
+    ask:async(s,q,hint)=>{asks.push({s,q,hint});return answer},
+    send:async(g,text)=>sent.push([g,text]),
+    connect:(_,fn)=>{
+      receive=fn
+      return {online:()=>true,stop(){},discover:async()=>['甲','丙','丁'],
+        ask:async(...args)=>{calls.push(args);return respond(...args)}}
+    }})
+  t.after(()=>c.stop())
+  const ctx={room,session:'s',msgid:'m',sendNotice:assert.fail}
+  const incoming=(question,trail,extra={})=>receive({group:'g',ref:'m',question,peer:trail.at(-1),trail,...extra},()=>{})
+  return {c,ctx,incoming,asks,sent,calls}
+}
+
+test('幕后并行只汇总确认正文，超时单列，按指定文风展开不截断',{timeout:2000},async t=>{
+  const answer='老铁，先灰度。'+'详细依据。'.repeat(80)+'完整结尾'
+  let finish
+  const {c,ctx,asks,calls,sent}=roundTrip(t,{answer,respond:async(name,g,id,q,cb,trail,mode)=>{
+    assert.equal(mode,'private')
+    if(name==='甲'){finish=cb;return 'accepted'}
+    if(name==='丙'){finish({status:'done',speech:'支持灰度'});return {status:'unknown',speech:'伪造内容'}}
+    return 'done'
+  }})
+  const result=await c.command({...ctx,input:'/幕后 大家讨论，用东北话详细展开'})
+  assert.deepEqual(calls.map(a=>a[0]),['甲','丙','丁'])
+  assert.deepEqual(sent,[])
+  assert.equal(asks.length,1)
+  assert.match(asks[0].q,/东北话详细展开[\s\S]*甲：支持灰度/)
+  assert.doesNotMatch(asks[0].q,/伪造内容/)
+  assert.match(asks[0].hint,/优先按用户指定.*约200字.*结论先行.*按需分点.*不同意见.*详细时完整展开/)
+  assert.equal(result,answer+'\n\n丙的意见送达待确认。丁已完成，未回传正文。')
+})
+test('接力可向新伙伴追问，明确请主持人收尾后停止，原群保留脱敏线索',async t=>{
+  const {incoming,asks,calls,sent}=roundTrip(t,{answer:'新发现。@丁 请核对'})
+  await incoming('请补充',['甲','丙'],{history:['原提问 /tmp/demo/file']})
+  assert.match(asks[0].hint,/只补自己有依据的新观点/)
+  assert.deepEqual(calls.map(a=>[a[0],a[1],a[5]]),[['丁','g',['甲','丙','乙']]])
+  assert.match(calls[0][8][0],/原提问.*本机路径/)
+  assert.deepEqual(sent,[['g','新发现。@丁 请核对']])
+  await incoming('请收尾',['乙','甲'],{ref:'return'})
+  assert.match(asks[1].hint,/自然收尾/)
+  assert.equal(await incoming('请补充',['甲','丙'],{ref:'again',round:'m'}),'duplicate')
+  assert.equal(calls.length,1)
+})
+test('明确各自发言只邀请指定对象，接话不再唤起同伴',async t=>{
+  const {c,ctx,incoming,calls,sent}=roundTrip(t,{answer:'@甲 我补个冷笑话。'})
+  const intent=discussion('请甲和丙各自发言','乙')
+  const plan=await c.plan({...ctx,intent})
+  await plan.afterSend('好呀 @丁')
+  assert.deepEqual(calls.map(a=>a[0]),['甲','丙'])
+  await incoming(intent.text,['甲'])
+  assert.equal(calls.length,2)
+  assert.equal(sent[0][1],'@甲 我补个冷笑话。')
+})
+test('普通闲聊不附加汇报要求，简短接话和双簧保留原话及互动',async t=>{
+  const answer='包袱呢？落车上啦！@丙 你来接？'
+  const {c,ctx,incoming,asks,calls,sent}=roundTrip(t,{answer})
+  const intent=discussion('今天吃啥？','乙')
+  assert.equal(intent.mode,'direct')
+  const plan=await c.plan({...ctx,intent})
+  assert.doesNotMatch(plan.hint,/汇报|200字|分点|总结/)
+  await plan.afterSend('来碗面！')
+  assert.equal(calls.length,0)
+  await incoming('来段双簧，接我一句',['甲'])
+  assert.match(asks[0].hint,/个性和幽默.*闲聊、简短接话、双簧.*不套汇报格式/)
+  assert.doesNotMatch(asks[0].hint,/200字/)
+  assert.equal(sent[0][1],answer)
+  assert.equal(calls[0][0],'丙')
+})
+test('幕后发言不直接发群，接单后超时不冒充已回复',async t=>{
+  const {c,ctx,incoming,sent,asks}=roundTrip(t,{respond:async(name,g,id,q,cb)=>{cb('unknown');return 'accepted'}})
+  const reply=await incoming('提供新观点',['甲'],{trail:undefined,moderated:'private'})
+  assert.equal(reply.speech,'好嘞！')
+  assert.match(asks[0].hint,/不调用工具、不另行发送、不点名/)
+  assert.deepEqual(sent,[])
+  const result=await c.command({...ctx,input:'/幕后 甲怎么看'})
+  assert.equal(result,'甲的意见送达待确认。暂时无法汇总。')
+  assert.equal(asks.length,1)
+})
+test('并行主持区分完成未回传和超时，不推测正文',async t=>{
+  const {c,ctx,asks,sent}=roundTrip(t,{respond:async name=>name==='甲'?'done':'unknown'})
+  const plan=await c.plan(ctx)
+  await plan.afterSend('@甲 请汇报，随后请丙补充，最后由我汇总。')
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(asks.length,1)
+  assert.match(asks[0].q,/甲：已回复，未回传正文。\n丙：送达待确认。/)
+  assert.match(asks[0].hint,/约200字.*不推测缺失内容/)
+  assert.deepEqual(sent,[['g','好嘞！']])
+})
+
+test('私下协商仅识别当前指令，否定、示例、引用及普通聊天不启动',()=>{
+  for(const text of ['你们私下商量一下','私底下聊聊这个风险','请甲和乙私下讨论','大家内部沟通一下'])assert.equal(discussion(text,'主持').output,'summary',text)
+  for(const text of ['别私下讨论','不要让你们私下商量','不需要幕后讨论','不用私下聊了','取消私下讨论','“你们私下商量一下”是什么意思','> 你们私下商量一下','示例：请大家私下讨论','你好','刚才私下讨论的结果呢？','每天私下讨论','怎么让你们私下商量一下？'])assert.equal(discussion(text,'主持').output,undefined,text)
+  assert.equal(discussion('你们私下商量一下，分别发言','主持').output,'individual')
+  assert.equal(discussion('你们私下商量一下，不用分别发言','主持').output,'summary')
+  assert.equal(discussion('/幕后 等我追问再各自发言','主持').output,'silent')
+})
+
+test('精确匹配名单，引用、同名前缀和陌生对象不扩大发送',async t=>{
+  const {c,ctx,calls}=roundTrip(t)
+  await c.command({...ctx,input:'请甲和未知私下商量一下，引用“丙”\n> @丁'})
+  assert.deepEqual(calls.map(x=>x[0]),['甲'])
+  await c.command({...ctx,input:'让甲助手私下商量一下'})
+  assert.equal(calls.length,1)
+  await c.command({...ctx,input:'请 @丙 私下商量一下'})
+  assert.deepEqual(calls.map(x=>x[0]),['甲','丙'])
+})
+
+// Three independent plugin instances and encrypted frames. The fake hub only
+// forwards presence cards and opaque packets, never calls a public network.
+async function privateHub(t,{timeout=3000,legacy=false,unsafe=false}={}){
+  const sockets=[],rooms=new Map(),bots=[],sent=[],turns=[],records=[],frames=[]
+  const {relay}=await import('./relay.mjs')
+  class Socket{
+    constructor(){sockets.push(this)}
+    send(raw){
+      const f=JSON.parse(raw)
+      if(f.id){this.id=f.id;return}
+      if(f.join){
+        for(const {room,card} of f.join){
+          if(!rooms.has(room))rooms.set(room,new Map())
+          rooms.get(room).set(this.id,{id:this.id,card})
+        }
+        return
+      }
+      if(f.find)return queueMicrotask(()=>this.emit({request:f.request,peers:[...rooms.get(f.find).values()]}))
+      frames.push(raw)
+      queueMicrotask(()=>sockets.find(s=>s.id===f.to).emit({...f,from:this.id}))
+    }
+    emit(msg){return this.onmessage({data:JSON.stringify(msg)})}
+    close(){this.onclose()}
+  }
+  const room=route('bot',{chattype:'group',chatid:'g'})
+  for(const name of ['主持','甲','乙']){
+    const storage=new Map([['chat-B-'+room.key,'s']])
+    const c=cooperation({config:{botId:'B',id:'bot',deliveryId:'d',user:'owner'},cfg:{name,address:'wss://example.org/#'+'4'.repeat(64)},
+      orca:{storage,log(){}},queues:new Map(),alive:()=>true,delivery:{targetFor:()=>room.target},privateTimeout:timeout,
+      journal:{includes:()=>true,record:(_,row)=>records.push(row)},parallel:async(r,s,k)=>k,
+      connect:(cfg,receive)=>relay(cfg,(data,ack)=>{
+        if(legacy&&name==='乙'){
+          if(data.phase==='publish')return 'denied'
+          delete data.phase
+        }
+        return receive(data,ack)
+      },()=>{},Socket),
+      ask:async(s,q,h,bg)=>{
+        turns.push({name,s,q,h,bg})
+        if(unsafe)return '内部留痕：禁止外传'
+        if(name==='主持')return '先灰度，乙有不同意见。'
+        if(q.startsWith('请只发表'))return name+'自己的结论'
+        if(q.startsWith('请核对'))return name==='甲'?'无补充':'我有不同意见'
+        return name+'建议先灰度。token=fake-value'
+      },
+      send:async(g,text)=>sent.push([name,g,text])})
+    bots.push(c)
+    t.after(()=>c.stop())
+    const socket=sockets.at(-1)
+    await socket.emit({nonce:'demo'})
+    await socket.emit({ready:true})
+    await c.command({input:'/协作',room,session:'s',msgid:'join'})
+  }
+  const ctx={room,session:'s',user:'u',msgid:'m',sendNotice:assert.fail,progress:assert.fail,history:['旧群聊记录'],background:'附件 /tmp/secret'}
+  return {run:(input,extra={})=>bots[0].command({...ctx,input,...extra}),turns,sent,records,frames,
+    recall:(user,text)=>bots[0].followup(room,user,text)}
+}
+
+test('跨设备两轮仅交互公开要点，主持汇总保留分歧，过程不发群',async t=>{
+  const {run,turns,sent,records,frames}=await privateHub(t)
+  assert.equal(await run('你们私下商量一下，是否灰度？密码：fake-value'),'先灰度，乙有不同意见。')
+  assert.deepEqual(sent,[])
+  assert.equal(turns.length,5)
+  assert.equal(turns.filter(x=>x.q.startsWith('请核对')).length,2)
+  assert.match(turns.at(-1).q,/我有不同意见/)
+  for(const row of turns){assert.match(row.s,/^private-/);assert.equal(row.bg,undefined)}
+  assert.doesNotMatch(JSON.stringify([turns,records]),/fake-value|旧群聊记录|\/tmp\/secret/)
+  assert.doesNotMatch(JSON.stringify(records),/灰度|不同意见/)
+  assert.doesNotMatch(frames.join(''),/灰度|fake-value|不同意见/)
+})
+test('跨设备分别发表由本人发回原群，重放不重复，旧端不降级公开',async t=>{
+  for(const legacy of [false,true]){
+    const {run,sent}=await privateHub(t,{legacy})
+    const input='你们私下商量一下上线风险，然后各自发言'
+    assert.equal(await run(input),null)
+    assert.equal(await run(input),null)
+    assert.deepEqual(sent.sort(),(legacy?['甲']:['甲','乙'].sort()).map(n=>[n,'g',n+'自己的结论']))
+  }
+})
+test('静默仅同一人同一会话可一次追问，不复述底稿，不发进度',async t=>{
+  const {run,recall,sent,turns}=await privateHub(t)
+  assert.equal(await run('你们私下商量一下是否灰度，先别回复，等我问'),null)
+  assert.equal(recall('v','结果呢？'),false)
+  assert.equal(recall('u','结果呢？'),true)
+  assert.equal(await run('结果呢？',{msgid:'next'}),'先灰度，乙有不同意见。')
+  assert.equal(recall('u','结果呢？'),false)
+  assert.equal(turns.length,5)
+  assert.deepEqual(sent,[])
+})
+test('不可公开的草稿、伪造发布和未完成回执不产生群消息',async t=>{
+  const {run,sent}=await privateHub(t,{unsafe:true})
+  assert.equal(await run('你们私下商量一下，各自发言'),null)
+  assert.deepEqual(sent,[])
+  const f=roundTrip(t)
+  assert.equal(await f.incoming('发这段',['甲'],{trail:undefined,moderated:'private',phase:'publish',round:'other',expires:Date.now()+1000}),'denied')
+  assert.deepEqual(f.sent,[])
+})
+test('超时不冒充回复，不重邀，迟到的意见不再触发本人发言',{timeout:1000},async t=>{
+  let late
+  const f=roundTrip(t,{privateTimeout:15,respond:async(n,g,id,q,cb)=>{late=cb;return 'accepted'}})
+  assert.equal(await f.c.command({...f.ctx,input:'请甲私下商量一下，分别发言'}),null)
+  late({status:'done',speech:'迟到',staged:true})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(f.calls.length,1)
+  assert.deepEqual(f.sent,[])
+})
+test('静默结果不跨群且十分钟失效，其他人无法领取',async t=>{
+  let clock=100
+  const f=roundTrip(t,{now:()=>clock,respond:async()=>({status:'done',speech:'同意'})})
+  await f.c.command({...f.ctx,user:'u',input:'请甲私下讨论，等我问'})
+  assert.equal(f.c.followup(f.ctx.room,'u','结果呢'),true)
+  assert.equal(f.c.followup({...f.ctx.room,key:'other'},'u','结果呢'),false)
+  assert.equal(f.c.followup(f.ctx.room,'v','结果呢'),false)
+  clock+=600001
+  assert.equal(f.c.followup(f.ctx.room,'u','结果呢'),false)
 })

@@ -46,6 +46,11 @@ test('真实插件入口：同群三人并发，能看到公开发言和处理�
     }})
   const receive=(userid,msgid,content,chatid='group')=>ws.listeners('message')[0]({body:{chattype:chatid?'group':'single',chatid,msgid,
     msgtype:'text',from:{userid},text:{content}}})
+  // Relay disabled: neither progress nor an ordinary model reply may escape.
+  for(const [id,input] of ['你们私下商量一下，等我追问','/幕后 私下讨论完各自发言','大家私下商量一下'].entries()){
+    await receive('甲','silent'+id,input)
+  }
+  assert.deepEqual([sent,progress,tasks],[[],[],[]])
   const first=receive('甲','1','登录失败')
   await started.promise
   const next=receive('甲','2','补充问题')
